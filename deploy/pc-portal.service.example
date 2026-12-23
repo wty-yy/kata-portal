@@ -1,0 +1,35 @@
+# systemd --user service unit template for kata-portal
+#
+# Quick install (adjust `%h/kata-portal` or Node.js binary path if needed):
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/pc-portal.service.example ~/.config/systemd/user/pc-portal.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now pc-portal.service
+#
+# View logs:
+#   journalctl --user -u pc-portal.service -f
+#
+# Keep running after SSH/desktop logout (optional):
+#   loginctl enable-linger "$USER"
+
+[Unit]
+Description=Kata Portal - Unified Mobile Web Gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/kata-portal
+# If using nvm, prepend your Node binary directory to PATH or set ExecStart directly to that node binary.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PORTAL_HOST=0.0.0.0
+Environment=PORTAL_PORT=1109
+ExecStart=/usr/bin/env node %h/kata-portal/server.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+NoNewPrivileges=true
+MemoryHigh=256M
+
+[Install]
+WantedBy=default.target

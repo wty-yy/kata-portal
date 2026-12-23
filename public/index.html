@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F7F9" id="meta-theme-color">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Kata Portal">
+  <title>Kata Portal</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search || '');
+        var qTheme = params.get('theme');
+        var savedTheme = localStorage.getItem('pc_portal_theme');
+        var theme = (qTheme === 'light' || qTheme === 'dark')
+          ? qTheme
+          : ((savedTheme === 'light' || savedTheme === 'dark') ? savedTheme : 'light');
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', theme === 'light' ? '#F6F7F9' : '#0B0D11');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+      try {
+        var pick = function (raw) {
+          if (!raw) return null;
+          var v = String(raw).trim().toLowerCase().replace(/_/g, '-');
+          if (v === 'zh' || v.indexOf('zh-') === 0) return 'zh-CN';
+          if (v === 'en' || v.indexOf('en-') === 0) return 'en';
+          return null;
+        };
+        var p = new URLSearchParams(window.location.search || '');
+        var lang = pick(p.get('lang'))
+          || pick(localStorage.getItem('kata_portal_lang'))
+          || (pick(navigator.language || '') === 'zh-CN' ? 'zh-CN' : 'en');
+        document.documentElement.lang = lang;
+      } catch (e) {
+        document.documentElement.lang = 'en';
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/app.css?v=3">
+</head>
+<body>
+  <div id="home-view" class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" class="brand-accent"/>
+              <rect x="13" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.75"/>
+              <rect x="3" y="13" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.75"/>
+              <rect x="13" y="13" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.75"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 id="portal-title">Kata Portal</h1>
+            <button type="button" id="host-pill" class="host-pill" title="Switch network route / view host addresses" data-i18n-title="topbar.hostPillTitle">
+              <span class="host-dot" id="host-dot"></span>
+              <span id="host-label" class="mono" data-i18n="topbar.detecting">Detecting...</span>
+              <svg class="chevron-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+                <path d="M4.5 6.5 8 10l3.5-3.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="segmented" role="group" aria-label="Open mode" data-i18n-aria-label="topbar.modeAria">
+            <button type="button" class="seg-btn active" data-mode="direct" title="Open services directly in a new tab" data-i18n="topbar.modeDirect" data-i18n-title="topbar.modeDirectTitle">Direct</button>
+            <button type="button" class="seg-btn" data-mode="workspace" title="Keep services alive in embedded workspace tabs" data-i18n="topbar.modeWorkspace" data-i18n-title="topbar.modeWorkspaceTitle">Workspace</button>
+          </div>
+          <button type="button" id="lang-toggle" class="ghost-toggle-btn lang-toggle-btn" title="Switch to Simplified Chinese (中文)" aria-label="Switch to Simplified Chinese (中文)">中文</button>
+          <button type="button" id="theme-toggle" class="ghost-toggle-btn icon-toggle-btn" title="Switch to dark mode" aria-label="Switch to dark mode">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.2 10.2A5.5 5.5 0 0 1 5.8 2.8a5.5 5.5 0 1 0 7.4 7.4Z"/>
+            </svg>
+          </button>
+          <button type="button" id="btn-add" class="btn-primary-sm" title="Add or scan services" data-i18n-title="topbar.addTitle">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M8 3.2v9.6M3.2 8h9.6" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="topbar.add">Add</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section class="telemetry-strip" aria-label="Host and service telemetry" data-i18n-aria-label="telemetry.aria">
+        <div class="telemetry-items">
+          <span class="tele-item">
+            <span class="tele-key" data-i18n="telemetry.host">Host</span>
+            <span id="tele-host" class="tele-val mono">—</span>
+          </span>
+          <span class="tele-item">
+            <span class="tele-key" data-i18n="telemetry.online">Online</span>
+            <span id="tele-online" class="tele-val mono">—</span>
+          </span>
+          <span class="tele-item">
+            <span class="tele-key" data-i18n="telemetry.load">Load</span>
+            <span id="tele-load" class="tele-val mono">—</span>
+          </span>
+          <span class="tele-item">
+            <span class="tele-key" data-i18n="telemetry.memory">Mem</span>
+            <span id="tele-mem" class="tele-val mono">—</span>
+          </span>
+        </div>
+        <button type="button" id="btn-refresh" class="ghost-btn" title="Refresh online status for all services" data-i18n-title="telemetry.refreshTitle">
+          <svg class="refresh-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65M13.5 2.5v2.75h-2.75" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="hide-xs" data-i18n="telemetry.refresh">Refresh</span>
+        </button>
+      </section>
+
+      <div id="workspace-resume-bar" class="resume-bar hidden">
+        <div class="resume-info">
+          <span class="status-dot ok"></span>
+          <span id="resume-label" data-i18n="resume.default">Workspace running in background</span>
+        </div>
+        <button type="button" id="btn-resume-workspace" class="btn-secondary-xs" data-i18n="resume.button">Resume</button>
+      </div>
+
+      <div id="services-container" class="services-container">
+        <div class="empty-state" data-i18n="services.loading">Loading service status...</div>
+      </div>
+
+      <footer class="portal-footer">
+        <span id="last-checked" class="mono" data-i18n="footer.waiting">Waiting for status check</span>
+        <button type="button" id="btn-network-footer" class="link-btn" data-i18n="footer.networkGuide">Network Routes &amp; Add to Home Screen</button>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Keep-Alive Embedded Workspace View -->
+  <div id="workspace-view" class="workspace-shell hidden">
+    <div id="workspace-frames" class="workspace-frames"></div>
+    <footer class="workspace-dock">
+      <button type="button" id="btn-back-home" class="dock-home-btn" title="Back to portal home" data-i18n-title="workspace.backHomeTitle">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75">
+          <rect x="3" y="3" width="5.5" height="5.5" rx="1.2"/>
+          <rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2"/>
+          <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2"/>
+          <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.2"/>
+        </svg>
+        <span data-i18n="workspace.backHome">Portal</span>
+      </button>
+      <div id="dock-tabs" class="dock-tabs" role="tablist"></div>
+      <div class="dock-utils">
+        <button type="button" id="btn-workspace-theme" class="dock-icon-btn" title="Switch to dark mode" aria-label="Switch to dark mode"></button>
+        <button type="button" id="btn-frame-reload" class="dock-icon-btn" title="Reload current page" aria-label="Reload current page" data-i18n-title="workspace.reloadTitle" data-i18n-aria-label="workspace.reloadTitle">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65M13.5 2.5v2.75h-2.75" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button type="button" id="btn-frame-external" class="dock-icon-btn" title="Open in new browser tab" aria-label="Open in new browser tab" data-i18n-title="workspace.externalTitle" data-i18n-aria-label="workspace.externalTitle">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M6.5 3.5H3.75A1.25 1.25 0 0 0 2.5 4.75v7.5A1.25 1.25 0 0 0 3.75 13.5h7.5a1.25 1.25 0 0 0 1.25-1.25V9.5M9.5 2.5h4v4M13.25 2.75 7.5 8.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Network & PWA Guide Sheet -->
+  <div id="network-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="network-modal-title">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 id="network-modal-title" data-i18n="network.title">Network Routes &amp; Mobile Access</h2>
+        <button type="button" class="icon-btn" data-close-modal="network-modal" aria-label="Close" data-i18n-aria-label="modal.close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="sheet-section">
+          <div class="sheet-label" data-i18n="network.strategyLabel">Target Host Resolution</div>
+          <p class="sheet-hint" data-i18n="network.strategyHint">Follows the host IP you used to open this portal (overlay or LAN) by default, or select a specific endpoint below.</p>
+          <div id="network-list" class="flush-list"></div>
+        </div>
+        <div class="sheet-section">
+          <div class="sheet-label" data-i18n="network.pwaLabel">Add to Home Screen (PWA)</div>
+          <div class="guide-box">
+            <p data-i18n="network.pwaStep1">1. Open a LAN or overlay portal URL below in your mobile browser (Chrome / Edge / Safari).</p>
+            <p data-i18n="network.pwaStep2">2. Tap the browser menu and select Add to Home Screen to launch Kata Portal like a native app.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Service Sheet -->
+  <div id="service-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="service-modal-title">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 id="service-modal-title" data-i18n="serviceModal.addTitle">Add Service</h2>
+        <button type="button" class="icon-btn" data-close-modal="service-modal" aria-label="Close" data-i18n-aria-label="modal.close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div id="discover-section" class="sheet-section">
+          <div class="discover-bar">
+            <span class="sheet-label" data-i18n="serviceModal.discoverLabel">Auto-discover listening ports</span>
+            <button type="button" id="btn-discover" class="btn-secondary-xs" data-i18n="serviceModal.discoverBtn">Scan Ports</button>
+          </div>
+          <div id="discover-results" class="discover-results hidden"></div>
+        </div>
+
+        <form id="service-form" class="form-stack">
+          <input type="hidden" id="field-id">
+
+          <div class="field-row">
+            <label class="field">
+              <span data-i18n="serviceModal.fieldName">Service Name *</span>
+              <input type="text" id="field-name" placeholder="e.g. Agent Monitor" data-i18n-placeholder="serviceModal.fieldNamePlaceholder" maxlength="60" required>
+            </label>
+            <label class="field field-port">
+              <span data-i18n="serviceModal.fieldPort">Port *</span>
+              <input type="number" id="field-port" placeholder="3789" data-i18n-placeholder="serviceModal.fieldPortPlaceholder" min="1" max="65535" inputmode="numeric">
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span data-i18n="serviceModal.fieldPath">Entry Path</span>
+              <input type="text" id="field-path" placeholder="/" value="/">
+            </label>
+            <label class="field field-group">
+              <span data-i18n="serviceModal.fieldGroup">Group</span>
+              <select id="field-group">
+                <option value="core" data-i18n="services.group.core">Core Services</option>
+                <option value="tools" data-i18n="services.group.tools">Tools &amp; Utilities</option>
+                <option value="desktop" data-i18n="services.group.desktop">Remote Desktop</option>
+                <option value="other" data-i18n="services.group.other">Other Services</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span data-i18n="serviceModal.fieldDesc">Description</span>
+            <input type="text" id="field-desc" placeholder="Short note about what this web service does" data-i18n-placeholder="serviceModal.fieldDescPlaceholder" maxlength="140">
+          </label>
+
+          <label class="field">
+            <span data-i18n="serviceModal.fieldCustomUrl">Custom Full URL (optional; overrides host + port)</span>
+            <input type="url" id="field-custom-url" placeholder="https://example.com (leave blank to use current host + port)" data-i18n-placeholder="serviceModal.fieldCustomUrlPlaceholder">
+          </label>
+
+          <div class="field">
+            <span data-i18n="serviceModal.fieldIcon">Icon</span>
+            <div id="icon-picker" class="icon-picker"></div>
+          </div>
+
+          <div class="toggle-group">
+            <label class="toggle-row">
+              <input type="checkbox" id="field-pinned">
+              <span data-i18n="serviceModal.fieldPinned">Pin to workspace bottom dock</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="field-embeddable" checked>
+              <span data-i18n="serviceModal.fieldEmbeddable">Allow embedding in workspace (disable for strict frame headers)</span>
+            </label>
+          </div>
+
+          <div id="form-error" class="form-error hidden"></div>
+
+          <div class="form-footer">
+            <button type="button" id="btn-delete-service" class="btn-danger-ghost hidden" data-i18n="serviceModal.delete">Delete</button>
+            <div class="form-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="service-modal" data-i18n="serviceModal.cancel">Cancel</button>
+              <button type="submit" id="btn-save-service" class="btn-primary" data-i18n="serviceModal.save">Save</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js?v=3"></script>
+</body>
+</html>

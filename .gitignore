@@ -1,0 +1,17 @@
+# Runtime configuration (contains local host/service entries)
+services.json
+*.tmp.*
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & logs
+node_modules/
+*.log
+*.pid
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db

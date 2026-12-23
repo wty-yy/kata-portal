@@ -1,0 +1,102 @@
+<div align="center">
+  <h1>Kata Portal</h1>
+  <p><strong>Zero-dependency PWA gateway, live status dashboard, and keep-alive workspace for self-hosted web services</strong></p>
+  <p><strong>🌎 English</strong>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README.zh-CN.md">🇨🇳 中文</a></p>
+</div>
+
+Cover portal and unified entry point for the `kata-*` AI tool stack, providing a zero-npm-dependency Node.js 20+ web gateway with automatic host resolution across LAN / ZeroTier / Tailscale, HTTP/TCP service probing, listening-port discovery, and a keep-alive iframe workspace with PWA mobile support.
+
+## Preview
+
+<table>
+  <tr>
+    <th width="75%">Desktop</th>
+    <th width="25%">Mobile</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/desktop-en.png" alt="Desktop portal preview (English)" width="100%"></td>
+    <td align="center"><img src="docs/assets/mobile-en.png" alt="Mobile portal preview (English)" width="100%"></td>
+  </tr>
+</table>
+
+## Features
+
+- **Adaptive host routing & PWA install**: Resolves service URLs dynamically from the host IP used to open the portal (LAN, ZeroTier, Tailscale, or localhost), lists all reachable host URLs in a route sheet, and installs as a standalone mobile PWA.
+- **Live telemetry & service probing**: Displays host name, online ratio, 1-minute load average, and memory usage alongside cached HTTP/TCP availability and latency badges for every configured service.
+- **Direct & keep-alive workspace modes**: Opens services either in new browser tabs (`Direct`) or inside persistent iframe tabs (`Workspace`) with a bottom dock for pinned apps, reload, and external pop-out.
+- **Port auto-discovery & CRUD management**: Scans listening web ports via `ss -tlnp`, probes HTTP titles and frame-embedding headers, and persists service additions, edits, reordering, and deletions atomically to `services.json`.
+- **Bilingual responsive UI**: Supports built-in English/Chinese (`EN` / `中文`) language switching (single-button toggle, `?lang=en` / `?lang=zh-CN`, `localStorage`, and browser auto-detection) and single-button light/dark theme switching across desktop and mobile viewports.
+
+## Kata AI Stack
+
+| Repository | Description |
+| --- | --- |
+| [`kata-portal`](https://github.com/wty-yy/kata-portal) | Unified PWA gateway, live status board, and keep-alive workspace for the suite (this repository) |
+| [`kata-training-pulse`](https://github.com/wty-yy/kata-training-pulse) | Multi-server GPU training telemetry, Shadow Fork AI progress analysis, and intervention console |
+| [`kata-agent-monitor`](https://github.com/wty-yy/kata-agent-monitor) | Web terminal and session manager for AI coding agents |
+| [`kata-feishu-agent`](https://github.com/wty-yy/kata-feishu-agent) | Feishu / Lark bot bridge and workflow automation agent |
+| [`kata-memory-hub`](https://github.com/wty-yy/kata-memory-hub) | Persistent cross-session memory store and indexing service for AI agents |
+| [`kata-cloud-monitor`](https://github.com/wty-yy/kata-cloud-monitor) | Multi-node cloud server uptime, latency, and resource monitor |
+| [`kata-token-usage`](https://github.com/wty-yy/kata-token-usage) | Unified LLM token, quota, and spend tracking dashboard |
+
+## Quick Start
+
+Requires Node.js `>= 20.0.0` (no external npm packages required). On Linux, `ss` (`iproute2`) enables listening-port auto-discovery.
+
+```bash
+# Clone the repository
+git clone https://github.com/wty-yy/kata-portal.git
+cd kata-portal
+
+# Seed your local service catalog from the sanitized example (git-ignored)
+cp services.example.json services.json
+
+# Start on 0.0.0.0:1109 by default
+npm start
+
+# Or bind to localhost with a custom port and config path
+PORTAL_HOST=127.0.0.1 PORTAL_PORT=1109 PORTAL_CONFIG_PATH=./services.json npm start
+```
+
+Open `http://127.0.0.1:1109` or `http://<LAN_OR_OVERLAY_IP>:1109` in a desktop or mobile browser.
+
+### Run as a `systemd` User Service
+
+Copy [deploy/pc-portal.service.example](deploy/pc-portal.service.example), adjust paths if needed, and enable the background service:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deploy/pc-portal.service.example ~/.config/systemd/user/pc-portal.service
+systemctl --user daemon-reload
+systemctl --user enable --now pc-portal.service
+```
+
+## Configuration
+
+Runtime configuration lives in `services.json` (git-ignored; schema shown in [services.example.json](services.example.json)) and can be edited either manually or from the web UI.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORTAL_HOST` | `0.0.0.0` | HTTP bind address; set to `127.0.0.1` for localhost-only access |
+| `PORTAL_PORT` | `1109` | HTTP listening port |
+| `PORTAL_CONFIG_PATH` | `./services.json` | Path to the runtime service catalog JSON (alias: `CONFIG_PATH`) |
+
+## Layout & Key Endpoints
+
+- `server.mjs`: Native Node.js HTTP server, HTTP/TCP service prober, `ss -tlnp` port discovery, atomic config persistence, and REST APIs.
+- `public/`: Build-free static frontend (`index.html`, `i18n.js`, `app.js`, `app.css`, `manifest.webmanifest`, `sw.js`, and PWA icons).
+- `scripts/generate-icons.mjs`: Zero-dependency PNG icon generator for `public/icon-192.png` and `public/icon-512.png`.
+- `deploy/pc-portal.service.example`: Parameterized `systemd --user` unit template for persistent background execution.
+- `tests/`: Built-in `node:test` suites covering server APIs, config validation/CRUD, and i18n dictionary integrity.
+
+Key endpoints include `GET /api/health`, `GET /api/status` (supports `?fresh=1`), `GET /api/bootstrap`, `GET /api/discover`, `POST /api/services`, `PUT /api/services/:id`, `DELETE /api/services/:id`, and `POST /api/services/reorder`.
+
+## Testing
+
+```bash
+# Syntax-check server, frontend, and helper scripts
+npm run check
+
+# Run the unit test suite
+npm test
+```

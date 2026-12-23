@@ -1,0 +1,78 @@
+{
+  "title": "Kata Portal",
+  "subtitle": "Unified Gateway for Self-Hosted Web Services",
+  "services": [
+    {
+      "id": "kata-training-pulse",
+      "name": "Training Pulse",
+      "description": "Multi-server GPU training telemetry and Shadow Fork AI console",
+      "port": 3800,
+      "path": "/",
+      "protocol": "http",
+      "group": "core",
+      "icon": "cpu",
+      "pinned": true,
+      "embeddable": true
+    },
+    {
+      "id": "kata-agent-monitor",
+      "name": "Agent Monitor",
+      "description": "Web terminal and session manager for AI coding agents",
+      "port": 3789,
+      "path": "/",
+      "protocol": "http",
+      "group": "core",
+      "icon": "terminal",
+      "pinned": true,
+      "embeddable": true
+    },
+    {
+      "id": "kata-token-usage",
+      "name": "Token Usage",
+      "description": "Unified LLM token, quota, and spend dashboard",
+      "port": 8080,
+      "path": "/",
+      "protocol": "http",
+      "group": "core",
+      "icon": "chart",
+      "pinned": true,
+      "embeddable": true
+    },
+    {
+      "id": "kata-cloud-monitor",
+      "name": "Cloud Monitor",
+      "description": "Multi-node server uptime and resource health monitor",
+      "port": 8081,
+      "path": "/",
+      "protocol": "http",
+      "group": "tools",
+      "icon": "activity",
+      "pinned": false,
+      "embeddable": true
+    },
+    {
+      "id": "kata-webmail",
+      "name": "Webmail",
+      "description": "Self-hosted SnappyMail webmail workspace",
+      "port": 3801,
+      "path": "/",
+      "protocol": "http",
+      "group": "tools",
+      "icon": "mail",
+      "pinned": false,
+      "embeddable": true
+    },
+    {
+      "id": "remote-desktop",
+      "name": "Remote Desktop",
+      "description": "Browser-based noVNC workstation desktop",
+      "port": 6080,
+      "path": "/vnc.html",
+      "protocol": "http",
+      "group": "desktop",
+      "icon": "monitor",
+      "pinned": false,
+      "embeddable": false
+    }
+  ]
+}
