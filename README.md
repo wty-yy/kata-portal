@@ -10,12 +10,12 @@ Cover portal and unified entry point for the `kata-*` AI tool stack, providing a
 
 <table>
   <tr>
-    <th width="75%">Desktop</th>
-    <th width="25%">Mobile</th>
+    <th width="76%">Desktop</th>
+    <th width="24%">Mobile</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/assets/desktop-en.png" alt="Desktop portal preview (English)" width="100%"></td>
-    <td align="center"><img src="docs/assets/mobile-en.png" alt="Mobile portal preview (English)" width="100%"></td>
+    <td align="center"><img src="docs/assets/desktop-en.png" alt="Desktop portal preview (English)" height="420"></td>
+    <td align="center"><img src="docs/assets/mobile-en.png" alt="Mobile portal preview (English)" height="420"></td>
   </tr>
 </table>
 
