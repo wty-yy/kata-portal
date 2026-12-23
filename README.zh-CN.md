@@ -35,6 +35,8 @@
 
 ## Kata AI Tool Stack
 
+完整主机搭建与串联指南（涵盖全部 7 个仓库、SnappyMail 邮箱与 Linux 基础环境配置）：[My AI Setup](https://wty-yy.top/posts/47853/)。
+
 | 仓库 | 说明 |
 | --- | --- |
 | [`kata-portal`](https://github.com/wty-yy/kata-portal) | 自托管网页服务统一 PWA 门户、实时在线状态面板与保活内嵌工作台 |

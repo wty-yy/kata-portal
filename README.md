@@ -35,6 +35,8 @@ Unified portal and entry point for the **Kata AI Tool Stack**, providing a zero-
 
 ## Kata AI Tool Stack
 
+Full workstation setup & deployment walkthrough (all 7 repositories, SnappyMail Docker, and Linux dotfiles): [My AI Setup](https://wty-yy.top/posts/47853/).
+
 | Repository | Description |
 | --- | --- |
 | [`kata-portal`](https://github.com/wty-yy/kata-portal) | Unified mobile-first PWA gateway, live status dashboard, and keep-alive workspace for self-hosted web services |
