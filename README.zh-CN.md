@@ -2,6 +2,12 @@
   <h1>Kata Portal</h1>
   <p><strong>零依赖自托管网页服务统一 PWA 门户、实时在线状态面板与保活内嵌工作台</strong></p>
   <p><a href="README.md">🌎 English</a>&nbsp;&nbsp;·&nbsp;&nbsp;<strong>🇨🇳 中文</strong></p>
+  <p>
+    <a href="#kata-ai-tool-stack"><img src="https://img.shields.io/badge/Kata_AI_Tool_Stack-Portal-2563EB?style=flat-square&logo=stackblitz&logoColor=white" alt="Kata AI Tool Stack"></a>
+    <img src="https://img.shields.io/badge/OS-Linux-334155?style=flat-square&logo=linux&logoColor=white" alt="OS: Linux">
+    <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 20+">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" alt="License: MIT"></a>
+  </p>
 </div>
 
 该仓库为 **Kata AI Tool Stack** 的统一主面板与入口，提供零 npm 依赖的 Node.js 20+ 网页网关，支持按局域网 / ZeroTier / Tailscale 自动解析访问主机、HTTP/TCP 存活探测、监听端口自动发现，以及带移动端 PWA 安装体验的保活 iframe 工作台。

@@ -2,6 +2,12 @@
   <h1>Kata Portal</h1>
   <p><strong>Zero-dependency PWA gateway, live status dashboard, and keep-alive workspace for self-hosted web services</strong></p>
   <p><strong>🌎 English</strong>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README.zh-CN.md">🇨🇳 中文</a></p>
+  <p>
+    <a href="#kata-ai-tool-stack"><img src="https://img.shields.io/badge/Kata_AI_Tool_Stack-Portal-2563EB?style=flat-square&logo=stackblitz&logoColor=white" alt="Kata AI Tool Stack"></a>
+    <img src="https://img.shields.io/badge/OS-Linux-334155?style=flat-square&logo=linux&logoColor=white" alt="OS: Linux">
+    <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 20+">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" alt="License: MIT"></a>
+  </p>
 </div>
 
 Unified portal and entry point for the **Kata AI Tool Stack**, providing a zero-npm-dependency Node.js 20+ web gateway with automatic host resolution across LAN / ZeroTier / Tailscale, HTTP/TCP service probing, listening-port discovery, and a keep-alive iframe workspace with PWA mobile support.
