@@ -1,6 +1,6 @@
 <div align="center">
   <h1>Kata Portal</h1>
-  <p><strong>零依赖自托管网页服务统一 PWA 门户、实时在线状态面板与保活内嵌工作台</strong></p>
+  <p><strong>自托管网页服务统一 PWA 门户、实时在线状态面板与保活内嵌工作台</strong></p>
   <p><a href="README.md">🌎 English</a>&nbsp;&nbsp;·&nbsp;&nbsp;<strong>🇨🇳 中文</strong></p>
   <p>
     <a href="#kata-ai-tool-stack"><img src="https://img.shields.io/badge/Kata_AI_Tool_Stack-Portal-2563EB?style=flat-square&logo=stackblitz&logoColor=white" alt="Kata AI Tool Stack"></a>
@@ -37,13 +37,13 @@
 
 | 仓库 | 说明 |
 | --- | --- |
-| [`kata-portal`](https://github.com/wty-yy/kata-portal) | 工具栈统一 PWA 门户、实时在线状态面板与保活工作台（本仓库） |
-| [`kata-training-pulse`](https://github.com/wty-yy/kata-training-pulse) | 多服务器 GPU 训练遥测、Shadow Fork 只读 AI 进度分析与人工介入控制台 |
-| [`kata-agent-monitor`](https://github.com/wty-yy/kata-agent-monitor) | AI 编程代理网页终端与会话管理器 |
-| [`kata-feishu-agent`](https://github.com/wty-yy/kata-feishu-agent) | 飞书机器人桥接与工作流自动化代理 |
-| [`kata-memory-hub`](https://github.com/wty-yy/kata-memory-hub) | 面向 AI 代理的跨会话持久化记忆存储与检索服务 |
-| [`kata-cloud-monitor`](https://github.com/wty-yy/kata-cloud-monitor) | 多节点云服务器在线状态、延迟与资源监控面板 |
-| [`kata-token-usage`](https://github.com/wty-yy/kata-token-usage) | 多模型 Token 用量、配额与费用统一统计面板 |
+| [`kata-portal`](https://github.com/wty-yy/kata-portal) | 自托管网页服务统一 PWA 门户、实时在线状态面板与保活内嵌工作台 |
+| [`kata-training-pulse`](https://github.com/wty-yy/kata-training-pulse) | 多服务器 GPU 训练监控控制台，支持 Shadow Fork 只读 AI 进度分析与人工介入调度 |
+| [`kata-agent-monitor`](https://github.com/wty-yy/kata-agent-monitor) | 多主机 tmux AI Agent 统一监控控制台，支持 Inbox Zero 优先待看队列、原生会话增强与 xterm.js 交互终端 |
+| [`kata-feishu-agent`](https://github.com/wty-yy/kata-feishu-agent) | 面向 Antigravity CLI（`agy`）的无头飞书（Lark）长连接桥接与分级鉴权 MCP 服务，支持多 Agent Swarm 协作、目标监督与云文档自动化 |
+| [`kata-memory-hub`](https://github.com/wty-yy/kata-memory-hub) | 私有跨设备 AI 对话记忆归档中心，内置 SQLite WAL/FTS5 全文检索、端侧脱敏与流量护栏 |
+| [`kata-cloud-monitor`](https://github.com/wty-yy/kata-cloud-monitor) | 按量计费云服务器公网出站监控看板，内置 nftables 按服务计费账本与 EasyTier 组网节点遥测 |
+| [`kata-token-usage`](https://github.com/wty-yy/kata-token-usage) | 多用户多设备 AI Token 用量聚合中心、公开仪表盘、配额重置窗口追踪与无界面采集器 |
 
 ## 快速开始
 

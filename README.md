@@ -1,6 +1,6 @@
 <div align="center">
   <h1>Kata Portal</h1>
-  <p><strong>Zero-dependency PWA gateway, live status dashboard, and keep-alive workspace for self-hosted web services</strong></p>
+  <p><strong>Unified mobile-first PWA gateway, live status dashboard, and keep-alive workspace for self-hosted web services</strong></p>
   <p><strong>🌎 English</strong>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README.zh-CN.md">🇨🇳 中文</a></p>
   <p>
     <a href="#kata-ai-tool-stack"><img src="https://img.shields.io/badge/Kata_AI_Tool_Stack-Portal-2563EB?style=flat-square&logo=stackblitz&logoColor=white" alt="Kata AI Tool Stack"></a>
@@ -37,13 +37,13 @@ Unified portal and entry point for the **Kata AI Tool Stack**, providing a zero-
 
 | Repository | Description |
 | --- | --- |
-| [`kata-portal`](https://github.com/wty-yy/kata-portal) | Unified PWA gateway, live status board, and keep-alive workspace for the suite (this repository) |
-| [`kata-training-pulse`](https://github.com/wty-yy/kata-training-pulse) | Multi-server GPU training telemetry, Shadow Fork AI progress analysis, and intervention console |
-| [`kata-agent-monitor`](https://github.com/wty-yy/kata-agent-monitor) | Web terminal and session manager for AI coding agents |
-| [`kata-feishu-agent`](https://github.com/wty-yy/kata-feishu-agent) | Feishu / Lark bot bridge and workflow automation agent |
-| [`kata-memory-hub`](https://github.com/wty-yy/kata-memory-hub) | Persistent cross-session memory store and indexing service for AI agents |
-| [`kata-cloud-monitor`](https://github.com/wty-yy/kata-cloud-monitor) | Multi-node cloud server uptime, latency, and resource monitor |
-| [`kata-token-usage`](https://github.com/wty-yy/kata-token-usage) | Unified LLM token, quota, and spend tracking dashboard |
+| [`kata-portal`](https://github.com/wty-yy/kata-portal) | Unified mobile-first PWA gateway, live status dashboard, and keep-alive workspace for self-hosted web services |
+| [`kata-training-pulse`](https://github.com/wty-yy/kata-training-pulse) | Multi-server GPU training telemetry console with Shadow Fork read-only AI progress analysis and human intervention tracking |
+| [`kata-agent-monitor`](https://github.com/wty-yy/kata-agent-monitor) | Multi-host tmux AI Agent web console with Inbox Zero triage, native conversation enrichment, and interactive xterm.js terminals |
+| [`kata-feishu-agent`](https://github.com/wty-yy/kata-feishu-agent) | Headless Feishu (Lark) WebSocket bridge and scoped MCP server for orchestrating local Antigravity CLI (`agy`) sessions, multi-agent Swarms, and Cloud Docs |
+| [`kata-memory-hub`](https://github.com/wty-yy/kata-memory-hub) | Private multi-device AI conversation archive with SQLite WAL/FTS5 full-text search, client-side redaction, and traffic guardrails |
+| [`kata-cloud-monitor`](https://github.com/wty-yy/kata-cloud-monitor) | Pay-as-you-go cloud public egress dashboard with nftables per-service cost ledger and EasyTier mesh peer telemetry |
+| [`kata-token-usage`](https://github.com/wty-yy/kata-token-usage) | Multi-user, multi-device AI token usage hub, public dashboard, quota window tracker, and headless collector |
 
 ## Quick Start
 
