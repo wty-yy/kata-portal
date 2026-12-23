@@ -90,13 +90,3 @@ systemctl --user enable --now pc-portal.service
 - `tests/`：基于内置 `node:test` 的单元测试，覆盖服务端 API、配置校验/CRUD 与双语词典完整性。
 
 核心接口包括 `GET /api/health`、`GET /api/status`（支持 `?fresh=1`）、`GET /api/bootstrap`、`GET /api/discover`、`POST /api/services`、`PUT /api/services/:id`、`DELETE /api/services/:id` 以及 `POST /api/services/reorder`。
-
-## 测试与校验
-
-```bash
-# 校验服务端、前端与辅助脚本语法
-npm run check
-
-# 运行单元测试套件
-npm test
-```

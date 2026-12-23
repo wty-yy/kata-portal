@@ -90,13 +90,3 @@ Runtime configuration lives in `services.json` (git-ignored; schema shown in [se
 - `tests/`: Built-in `node:test` suites covering server APIs, config validation/CRUD, and i18n dictionary integrity.
 
 Key endpoints include `GET /api/health`, `GET /api/status` (supports `?fresh=1`), `GET /api/bootstrap`, `GET /api/discover`, `POST /api/services`, `PUT /api/services/:id`, `DELETE /api/services/:id`, and `POST /api/services/reorder`.
-
-## Testing
-
-```bash
-# Syntax-check server, frontend, and helper scripts
-npm run check
-
-# Run the unit test suite
-npm test
-```
