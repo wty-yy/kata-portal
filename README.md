@@ -4,7 +4,7 @@
   <p><strong>🌎 English</strong>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README.zh-CN.md">🇨🇳 中文</a></p>
 </div>
 
-Cover portal and unified entry point for the `kata-*` AI tool stack, providing a zero-npm-dependency Node.js 20+ web gateway with automatic host resolution across LAN / ZeroTier / Tailscale, HTTP/TCP service probing, listening-port discovery, and a keep-alive iframe workspace with PWA mobile support.
+Unified portal and entry point for the **Kata AI Tool Stack**, providing a zero-npm-dependency Node.js 20+ web gateway with automatic host resolution across LAN / ZeroTier / Tailscale, HTTP/TCP service probing, listening-port discovery, and a keep-alive iframe workspace with PWA mobile support.
 
 ## Preview
 
@@ -27,7 +27,7 @@ Cover portal and unified entry point for the `kata-*` AI tool stack, providing a
 - **Port auto-discovery & CRUD management**: Scans listening web ports via `ss -tlnp`, probes HTTP titles and frame-embedding headers, and persists service additions, edits, reordering, and deletions atomically to `services.json`.
 - **Bilingual responsive UI**: Supports built-in English/Chinese (`EN` / `中文`) language switching (single-button toggle, `?lang=en` / `?lang=zh-CN`, `localStorage`, and browser auto-detection) and single-button light/dark theme switching across desktop and mobile viewports.
 
-## Kata AI Stack
+## Kata AI Tool Stack
 
 | Repository | Description |
 | --- | --- |

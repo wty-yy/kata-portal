@@ -4,7 +4,7 @@
   <p><a href="README.md">🌎 English</a>&nbsp;&nbsp;·&nbsp;&nbsp;<strong>🇨🇳 中文</strong></p>
 </div>
 
-该仓库为 `kata-*` AI 工具栈的封面门户与统一入口，提供零 npm 依赖的 Node.js 20+ 网页网关，支持按局域网 / ZeroTier / Tailscale 自动解析访问主机、HTTP/TCP 存活探测、监听端口自动发现，以及带移动端 PWA 安装体验的保活 iframe 工作台。
+该仓库为 **Kata AI Tool Stack** 的统一主面板与入口，提供零 npm 依赖的 Node.js 20+ 网页网关，支持按局域网 / ZeroTier / Tailscale 自动解析访问主机、HTTP/TCP 存活探测、监听端口自动发现，以及带移动端 PWA 安装体验的保活 iframe 工作台。
 
 ## 界面预览
 
@@ -27,7 +27,7 @@
 - **端口自动发现与服务管理**：通过 `ss -tlnp` 扫描未收录的本机监听 Web 端口，自动探测网页标题与内嵌安全头，并以原子写入方式将增删改与排序持久化到 `services.json`。
 - **中英双语响应式界面**：内置中/英文界面切换（顶栏单按钮切换、`?lang=zh-CN` / `?lang=en`、`localStorage` 记忆与浏览器语言自动识别）及单按钮亮暗主题切换，适配桌面与移动端视口。
 
-## Kata AI Stack
+## Kata AI Tool Stack
 
 | 仓库 | 说明 |
 | --- | --- |
