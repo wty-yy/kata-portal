@@ -24,7 +24,7 @@ WorkingDirectory=%h/kata-portal
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=PORTAL_HOST=0.0.0.0
 Environment=PORTAL_PORT=1109
-ExecStart=/usr/bin/env node %h/kata-portal/server.mjs
+ExecStart=/usr/bin/env node %h/kata-portal/src/server.mjs
 Restart=always
 RestartSec=5
 TimeoutStopSec=10

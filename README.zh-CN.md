@@ -89,7 +89,7 @@ systemctl --user enable --now pc-portal.service
 
 ## 目录与主要接口
 
-- `server.mjs`：原生 Node.js HTTP 服务端、HTTP/TCP 探测、基于 `ss -tlnp` 的端口发现、原子配置持久化与 REST API。
+- `src/server.mjs`：原生 Node.js HTTP 服务端、HTTP/TCP 探测、基于 `ss -tlnp` 的端口发现、原子配置持久化与 REST API。
 - `public/`：无构建静态前端（`index.html`、`i18n.js`、`app.js`、`app.css`、`manifest.webmanifest`、`sw.js` 与 PWA 图标）。
 - `scripts/generate-icons.mjs`：零依赖 PNG 图标生成脚本，用于生成 `public/icon-192.png` 与 `public/icon-512.png`。
 - `deploy/pc-portal.service.example`：参数化 `systemd --user` 单元模板，用于后台常驻运行。

@@ -11,7 +11,7 @@ import {
   sanitizeServiceInput,
   saveConfig,
   slugifyId,
-} from '../server.mjs';
+} from '../src/server.mjs';
 
 describe('portal helpers', () => {
   it('slugifies service names and falls back cleanly', () => {
@@ -270,7 +270,7 @@ describe('portal HTTP API and persistence', () => {
     const manifest = await manifestRes.json();
     assert.equal(manifest.name, 'Kata Portal');
 
-    const traversalRes = await fetch(`${baseUrl}/..%2fserver.mjs`);
+    const traversalRes = await fetch(`${baseUrl}/..%2fsrc/server.mjs`);
     assert.ok(traversalRes.status === 403 || traversalRes.status === 404);
 
     const badMethod = await fetch(`${baseUrl}/api/health`, { method: 'PATCH' });

@@ -89,7 +89,7 @@ Runtime configuration lives in `services.json` (git-ignored; schema shown in [se
 
 ## Layout & Key Endpoints
 
-- `server.mjs`: Native Node.js HTTP server, HTTP/TCP service prober, `ss -tlnp` port discovery, atomic config persistence, and REST APIs.
+- `src/server.mjs`: Native Node.js HTTP server, HTTP/TCP service prober, `ss -tlnp` port discovery, atomic config persistence, and REST APIs.
 - `public/`: Build-free static frontend (`index.html`, `i18n.js`, `app.js`, `app.css`, `manifest.webmanifest`, `sw.js`, and PWA icons).
 - `scripts/generate-icons.mjs`: Zero-dependency PNG icon generator for `public/icon-192.png` and `public/icon-512.png`.
 - `deploy/pc-portal.service.example`: Parameterized `systemd --user` unit template for persistent background execution.

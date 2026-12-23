@@ -12,13 +12,14 @@ import { fileURLToPath } from 'node:url';
 const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
 
 export const DEFAULT_TITLE = 'Kata Portal';
 export const DEFAULT_SUBTITLE = 'Unified Gateway for Self-Hosted Web Services';
 
-const DEFAULT_PUBLIC_DIR = path.join(__dirname, 'public');
+const DEFAULT_PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 const DEFAULT_CONFIG_PATH =
-  process.env.PORTAL_CONFIG_PATH || process.env.CONFIG_PATH || path.join(__dirname, 'services.json');
+  process.env.PORTAL_CONFIG_PATH || process.env.CONFIG_PATH || path.join(ROOT_DIR, 'services.json');
 const DEFAULT_HOST = process.env.PORTAL_HOST || '0.0.0.0';
 const DEFAULT_PORT = Number.parseInt(process.env.PORTAL_PORT || '1109', 10);
 
