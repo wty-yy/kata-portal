@@ -205,11 +205,10 @@ export function sanitizeServiceInput(input, existingId = null) {
   return svc;
 }
 
-export function getNetworkInterfaces(port = DEFAULT_PORT) {
-  const ifaces = os.networkInterfaces();
+export function getNetworkInterfaces(port = DEFAULT_PORT, ifaces = os.networkInterfaces()) {
   const list = [];
 
-  for (const [name, entries] of Object.entries(ifaces)) {
+  for (const [name, entries] of Object.entries(ifaces || {})) {
     if (!entries) continue;
     for (const entry of entries) {
       if (entry.family !== 'IPv4' || entry.internal) continue;
@@ -221,7 +220,11 @@ export function getNetworkInterfaces(port = DEFAULT_PORT) {
       let label = name;
       let priority = 50;
 
-      if (name.startsWith('zt')) {
+      if (/^(easytier|et\d)/i.test(name)) {
+        kind = 'easytier';
+        label = `EasyTier (${name})`;
+        priority = 8;
+      } else if (name.startsWith('zt')) {
         kind = 'zerotier';
         label = `ZeroTier (${name})`;
         priority = 10;
@@ -248,6 +251,28 @@ export function getNetworkInterfaces(port = DEFAULT_PORT) {
 
   list.sort((a, b) => a.priority - b.priority || a.address.localeCompare(b.address));
   return list;
+}
+
+export function buildPairingUri(title = DEFAULT_TITLE, endpoints = []) {
+  const sorted = [...endpoints].sort(
+    (a, b) =>
+      (a?.priority ?? 50) - (b?.priority ?? 50) ||
+      String(a?.address || '').localeCompare(String(b?.address || '')),
+  );
+  const urls = [];
+  const seen = new Set();
+  for (const ep of sorted) {
+    const portalUrl = String(ep?.portalUrl || '').trim();
+    if (portalUrl && !seen.has(portalUrl)) {
+      seen.add(portalUrl);
+      urls.push(portalUrl);
+    }
+  }
+  const encodedTitle = encodeURIComponent(String(title || DEFAULT_TITLE).trim() || DEFAULT_TITLE);
+  const compactUrls = urls
+    .map((u) => u.replace(/[&#%?+\s]/g, (ch) => encodeURIComponent(ch)))
+    .join(',');
+  return `kataportal://pair?title=${encodedTitle}&urls=${compactUrls}`;
 }
 
 export async function getSystemStats(port = DEFAULT_PORT) {
@@ -619,6 +644,29 @@ export function createPortalServer(options = {}) {
       const fresh = url.searchParams.get('fresh') === '1';
       const payload = await buildStatusPayload(fresh);
       sendJson(res, 200, payload);
+      return;
+    }
+
+    if (pathname === '/api/pairing' && req.method === 'GET') {
+      const [config, rawEndpoints] = await Promise.all([
+        loadConfig(configPath),
+        getNetworkInterfacesFn(),
+      ]);
+      const endpoints = [...rawEndpoints].sort(
+        (a, b) =>
+          (a?.priority ?? 50) - (b?.priority ?? 50) ||
+          String(a?.address || '').localeCompare(String(b?.address || '')),
+      );
+      const port = getEffectivePort();
+      const pairingUri = buildPairingUri(config.title, endpoints);
+      sendJson(res, 200, {
+        version: 1,
+        title: config.title,
+        subtitle: config.subtitle,
+        port,
+        endpoints,
+        pairingUri,
+      });
       return;
     }
 

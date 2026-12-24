@@ -1,0 +1,210 @@
+name: Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'scripts/build-android.sh'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag to stamp and publish as a GitHub Release (e.g. v1.0.1); leave blank for artifact-only build'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build, Test & Release Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whether Android build should run
+        id: filter
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" || "${GITHUB_EVENT_NAME}" == "pull_request" || "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          BEFORE="${{ github.event.before }}"
+          if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE '^(android/|scripts/build-android\.sh$|\.github/workflows/android-apk\.yml$)'; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "No Android files changed on branch push; skipping APK build."
+          fi
+
+      - name: Compute version and release metadata
+        id: version
+        if: steps.filter.outputs.should_run == 'true'
+        shell: bash
+        run: |
+          IS_RELEASE="false"
+          RAW_TAG=""
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "${GITHUB_REF_NAME:-}" == v* ]]; then
+            IS_RELEASE="true"
+            RAW_TAG="${GITHUB_REF_NAME}"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
+            IS_RELEASE="true"
+            RAW_TAG="${{ inputs.release_tag }}"
+          fi
+
+          if [[ -n "$RAW_TAG" ]]; then
+            VERSION_NAME="${RAW_TAG#v}"
+            VERSION_NAME="${VERSION_NAME#V}"
+            if [[ "$VERSION_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+              MAJOR="${BASH_REMATCH[1]}"
+              MINOR="${BASH_REMATCH[2]}"
+              PATCH="${BASH_REMATCH[3]}"
+              VERSION_CODE=$(( 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH ))
+            else
+              VERSION_CODE=10000
+            fi
+            if [[ "$VERSION_NAME" == *-* ]]; then
+              IS_PRERELEASE="true"
+            else
+              IS_PRERELEASE="false"
+            fi
+          else
+            VERSION_NAME="1.0.0"
+            VERSION_CODE=10000
+            IS_PRERELEASE="false"
+          fi
+
+          echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Resolved VERSION_NAME=$VERSION_NAME VERSION_CODE=$VERSION_CODE IS_RELEASE=$IS_RELEASE"
+
+      - name: Set up JDK 21
+        if: steps.filter.outputs.should_run == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        if: steps.filter.outputs.should_run == 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        if: steps.filter.outputs.should_run == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Configure Release Keystore (if secrets present)
+        if: steps.filter.outputs.should_run == 'true'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            KEYSTORE_PATH="${RUNNER_TEMP}/kata-portal-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            echo "KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Configured dedicated Release Keystore signing."
+          else
+            echo "::notice::ANDROID_KEYSTORE_* secrets are not fully configured; release APK will use fallback debug signing."
+          fi
+
+      - name: Ensure gradlew is executable
+        if: steps.filter.outputs.should_run == 'true'
+        run: chmod +x android/gradlew
+
+      - name: Verify zero Google Play Services (GMS) dependencies
+        if: steps.filter.outputs.should_run == 'true'
+        working-directory: android
+        run: |
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath > /tmp/android-deps.txt
+          if grep -qiE "com\.google\.android\.gms|com\.google\.firebase|com\.google\.mlkit" /tmp/android-deps.txt; then
+            echo "ERROR: Prohibited GMS/Firebase/MLKit dependency detected!" >&2
+            grep -iE "com\.google\.android\.gms|com\.google\.firebase|com\.google\.mlkit" /tmp/android-deps.txt >&2
+            exit 1
+          fi
+          echo "Verified zero GMS/Firebase/MLKit dependencies."
+
+      - name: Run JVM unit tests
+        if: steps.filter.outputs.should_run == 'true'
+        working-directory: android
+        run: >-
+          ./gradlew testDebugUnitTest
+          -PVERSION_NAME="${{ steps.version.outputs.version_name }}"
+          -PVERSION_CODE="${{ steps.version.outputs.version_code }}"
+
+      - name: Build Debug and Release APKs
+        if: steps.filter.outputs.should_run == 'true'
+        working-directory: android
+        run: >-
+          ./gradlew assembleDebug assembleRelease
+          -PVERSION_NAME="${{ steps.version.outputs.version_name }}"
+          -PVERSION_CODE="${{ steps.version.outputs.version_code }}"
+
+      - name: Package versioned Release APK and SHA256SUMS.txt
+        if: steps.filter.outputs.should_run == 'true'
+        shell: bash
+        run: |
+          mkdir -p dist
+          APK_NAME="kata-portal-v${{ steps.version.outputs.version_name }}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
+          (cd dist && sha256sum "${APK_NAME}" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload Debug APK
+        if: steps.filter.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kata-portal-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Release APK & Checksums
+        if: steps.filter.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kata-portal-android-release
+          path: |
+            dist/kata-portal-v*.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.filter.outputs.should_run == 'true' && steps.version.outputs.is_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.release_tag }}
+          name: Kata Portal ${{ steps.version.outputs.release_tag }}
+          generate_release_notes: true
+          prerelease: ${{ steps.version.outputs.is_prerelease == 'true' }}
+          files: |
+            dist/kata-portal-v*.apk
+            dist/SHA256SUMS.txt

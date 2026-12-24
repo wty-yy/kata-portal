@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F6F7F9" id="meta-theme-color">
+  <meta name="theme-color" content="#F4F6F8" id="meta-theme-color">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -24,7 +24,7 @@
         document.documentElement.dataset.theme = theme;
         document.documentElement.style.colorScheme = theme;
         var meta = document.getElementById('meta-theme-color');
-        if (meta) meta.setAttribute('content', theme === 'light' ? '#F6F7F9' : '#0B0D11');
+        if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F6F8' : '#0B0D10');
       } catch (e) {
         document.documentElement.dataset.theme = 'light';
       }
@@ -46,7 +46,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/app.css?v=3">
+  <link rel="stylesheet" href="/app.css?v=4">
 </head>
 <body>
   <div id="home-view" class="app-shell">
@@ -74,7 +74,8 @@
         </div>
 
         <div class="topbar-actions">
-          <div class="segmented" role="group" aria-label="Open mode" data-i18n-aria-label="topbar.modeAria">
+          <div class="segmented" id="mode-segmented" role="group" aria-label="Open mode" data-i18n-aria-label="topbar.modeAria">
+            <span class="seg-indicator" id="seg-indicator" aria-hidden="true"></span>
             <button type="button" class="seg-btn active" data-mode="direct" title="Open services directly in a new tab" data-i18n="topbar.modeDirect" data-i18n-title="topbar.modeDirectTitle">Direct</button>
             <button type="button" class="seg-btn" data-mode="workspace" title="Keep services alive in embedded workspace tabs" data-i18n="topbar.modeWorkspace" data-i18n-title="topbar.modeWorkspaceTitle">Workspace</button>
           </div>
@@ -101,14 +102,18 @@
             <span class="tele-key" data-i18n="telemetry.host">Host</span>
             <span id="tele-host" class="tele-val mono">—</span>
           </span>
-          <span class="tele-item">
+          <span class="tele-sep" aria-hidden="true"></span>
+          <span class="tele-item tele-item-online">
+            <span id="tele-online-dot" class="tele-pulse-dot" aria-hidden="true"></span>
             <span class="tele-key" data-i18n="telemetry.online">Online</span>
             <span id="tele-online" class="tele-val mono">—</span>
           </span>
+          <span class="tele-sep" aria-hidden="true"></span>
           <span class="tele-item">
             <span class="tele-key" data-i18n="telemetry.load">Load</span>
             <span id="tele-load" class="tele-val mono">—</span>
           </span>
+          <span class="tele-sep" aria-hidden="true"></span>
           <span class="tele-item">
             <span class="tele-key" data-i18n="telemetry.memory">Mem</span>
             <span id="tele-mem" class="tele-val mono">—</span>
@@ -183,6 +188,30 @@
         </button>
       </div>
       <div class="sheet-body">
+        <div id="pairing-section" class="sheet-section pairing-section">
+          <div class="sheet-section-head">
+            <div class="sheet-label" data-i18n="network.pairingLabel">Android App Pairing</div>
+            <span id="pairing-routes-summary" class="pairing-routes-summary mono"></span>
+          </div>
+          <div class="pairing-panel">
+            <div id="pairing-qr-frame" class="qr-frame">
+              <div id="pairing-qr-container" class="qr-container"></div>
+            </div>
+            <div class="pairing-meta">
+              <p class="sheet-hint" data-i18n="network.pairingHint">Scan with the Kata Portal Android app to automatically import all portal routes.</p>
+              <div id="pairing-uri-preview" class="pairing-uri-preview mono"></div>
+              <div class="pairing-actions">
+                <button type="button" id="btn-copy-pairing" class="btn-secondary-sm">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>
+                    <path d="M10.5 5.5V3.75A1.25 1.25 0 0 0 9.25 2.5H3.75A1.25 1.25 0 0 0 2.5 3.75v5.5A1.25 1.25 0 0 0 3.75 10.5H5.5"/>
+                  </svg>
+                  <span data-i18n="network.pairingCopy">Copy Pairing Link</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="sheet-section">
           <div class="sheet-label" data-i18n="network.strategyLabel">Target Host Resolution</div>
           <p class="sheet-hint" data-i18n="network.strategyHint">Follows the host IP you used to open this portal (overlay or LAN) by default, or select a specific endpoint below.</p>
@@ -190,7 +219,7 @@
         </div>
         <div class="sheet-section">
           <div class="sheet-label" data-i18n="network.pwaLabel">Add to Home Screen (PWA)</div>
-          <div class="guide-box">
+          <div class="guide-steps">
             <p data-i18n="network.pwaStep1">1. Open a LAN or overlay portal URL below in your mobile browser (Chrome / Edge / Safari).</p>
             <p data-i18n="network.pwaStep2">2. Tap the browser menu and select Add to Home Screen to launch Kata Portal like a native app.</p>
           </div>
@@ -289,8 +318,8 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-hidden="true"></div>
 
-  <script type="module" src="/app.js?v=3"></script>
+  <script type="module" src="/app.js?v=4"></script>
 </body>
 </html>

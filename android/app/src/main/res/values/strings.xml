@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Kata Portal</string>
+    <string name="keep_alive_channel_name">Keep-Alive Sessions</string>
+    <string name="keep_alive_channel_desc">Shows active background WebView sessions to keep terminals and dashboards connected.</string>
+    <string name="keep_alive_notif_title">Kata Portal</string>
+    <string name="keep_alive_notif_text">%1$d service session(s) running in background</string>
+</resources>

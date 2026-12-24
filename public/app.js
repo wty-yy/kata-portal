@@ -6,6 +6,7 @@ import {
   setLocale,
   t,
 } from './i18n.js';
+import { renderQrSvg } from './qr.js';
 
 const GROUP_KEYS = ['core', 'tools', 'desktop', 'other'];
 
@@ -37,6 +38,8 @@ const STORAGE_KEYS = {
 
 const state = {
   data: null,
+  pairingData: null,
+  pairingUri: '',
   mode: readStorage(STORAGE_KEYS.mode) === 'workspace' ? 'workspace' : 'direct',
   hostOverride: readStorage(STORAGE_KEYS.hostOverride) || '',
   inWorkspace: false,
@@ -47,6 +50,10 @@ const state = {
   editingServiceId: null,
   deleteConfirmTimer: null,
   toastTimer: null,
+  copyFeedbackTimer: null,
+  modalCloseTimers: new Map(),
+  workspaceCloseTimer: null,
+  hasInitialRendered: false,
   refreshing: false,
 };
 
@@ -57,12 +64,15 @@ const els = {
   hostPill: document.getElementById('host-pill'),
   hostDot: document.getElementById('host-dot'),
   hostLabel: document.getElementById('host-label'),
+  modeSegmented: document.getElementById('mode-segmented'),
+  segIndicator: document.getElementById('seg-indicator'),
   langToggle: document.getElementById('lang-toggle'),
   themeToggle: document.getElementById('theme-toggle'),
   btnWorkspaceTheme: document.getElementById('btn-workspace-theme'),
   btnAdd: document.getElementById('btn-add'),
   btnRefresh: document.getElementById('btn-refresh'),
   teleHost: document.getElementById('tele-host'),
+  teleOnlineDot: document.getElementById('tele-online-dot'),
   teleOnline: document.getElementById('tele-online'),
   teleLoad: document.getElementById('tele-load'),
   teleMem: document.getElementById('tele-mem'),
@@ -79,6 +89,10 @@ const els = {
   btnFrameExternal: document.getElementById('btn-frame-external'),
   networkModal: document.getElementById('network-modal'),
   networkList: document.getElementById('network-list'),
+  pairingQrContainer: document.getElementById('pairing-qr-container'),
+  pairingRoutesSummary: document.getElementById('pairing-routes-summary'),
+  pairingUriPreview: document.getElementById('pairing-uri-preview'),
+  btnCopyPairing: document.getElementById('btn-copy-pairing'),
   serviceModal: document.getElementById('service-modal'),
   serviceModalTitle: document.getElementById('service-modal-title'),
   discoverSection: document.getElementById('discover-section'),
@@ -121,12 +135,18 @@ function writeStorage(key, val) {
   }
 }
 
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+}
+
 function showToast(msg) {
   clearTimeout(state.toastTimer);
   els.toast.textContent = msg;
-  els.toast.classList.remove('hidden');
+  els.toast.setAttribute('aria-hidden', 'false');
+  els.toast.classList.add('is-visible');
   state.toastTimer = setTimeout(() => {
-    els.toast.classList.add('hidden');
+    els.toast.classList.remove('is-visible');
+    els.toast.setAttribute('aria-hidden', 'true');
   }, 2400);
 }
 
@@ -148,8 +168,8 @@ function buildServiceUrl(svc) {
 }
 
 function formatIfaceLabel(net) {
-  if (net.kind === 'lan' && net.iface) {
-    return t('network.ifaceLan', { iface: net.iface });
+  if (net.kind === 'easytier' && net.iface) {
+    return t('network.ifaceEasytier', { iface: net.iface });
   }
   if (net.kind === 'zerotier' && net.iface) {
     return t('network.ifaceZerotier', { iface: net.iface });
@@ -157,7 +177,38 @@ function formatIfaceLabel(net) {
   if (net.kind === 'tailscale' && net.iface) {
     return t('network.ifaceTailscale', { iface: net.iface });
   }
+  if (net.kind === 'lan' && net.iface) {
+    return t('network.ifaceLan', { iface: net.iface });
+  }
   return net.label || net.iface || net.address;
+}
+
+function buildFallbackPairingUri(title, endpoints = []) {
+  const sorted = [...endpoints].sort(
+    (a, b) =>
+      (a?.priority ?? 50) - (b?.priority ?? 50) ||
+      String(a?.address || '').localeCompare(String(b?.address || '')),
+  );
+  const urls = [];
+  const seen = new Set();
+  for (const ep of sorted) {
+    const u = String(ep?.portalUrl || '').trim();
+    if (u && !seen.has(u)) {
+      seen.add(u);
+      urls.push(u);
+    }
+  }
+  if (urls.length === 0 && window.location?.origin) {
+    urls.push(window.location.origin);
+  }
+  const safeTitle = encodeURIComponent(String(title || t('app.defaultTitle')).trim() || 'Kata Portal');
+  const safeUrls = urls
+    .map((u) => u.replace(/[&#%?+\s]/g, (ch) => encodeURIComponent(ch)))
+    .join(',');
+  return {
+    uri: `kataportal://pair?title=${safeTitle}&urls=${safeUrls}`,
+    urlCount: urls.length,
+  };
 }
 
 function updateLangButton() {
@@ -189,18 +240,24 @@ let themeSwitchTimer = null;
 
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.classList.add('theme-switching');
-  clearTimeout(themeSwitchTimer);
-  themeSwitchTimer = setTimeout(() => {
-    document.documentElement.classList.remove('theme-switching');
-  }, 220);
+  if (!prefersReducedMotion()) {
+    document.documentElement.classList.add('theme-switching');
+    clearTimeout(themeSwitchTimer);
+    themeSwitchTimer = setTimeout(() => {
+      document.documentElement.classList.remove('theme-switching');
+    }, 220);
+  }
   document.documentElement.dataset.theme = next;
   document.documentElement.style.colorScheme = next;
   writeStorage(STORAGE_KEYS.theme, next);
   const meta = document.getElementById('meta-theme-color');
-  if (meta) meta.setAttribute('content', next === 'light' ? '#F6F7F9' : '#0B0D11');
+  if (meta) meta.setAttribute('content', next === 'light' ? '#F4F6F8' : '#0B0D10');
   updateThemeIcon();
   showToast(next === 'light' ? t('toast.themeLight') : t('toast.themeDark'));
+}
+
+function isModalVisible(el) {
+  return Boolean(el && !el.classList.contains('hidden'));
 }
 
 function applyAllLocalization() {
@@ -212,7 +269,7 @@ function applyAllLocalization() {
   els.portalTitle.textContent = titleText;
   document.title = titleText;
 
-  if (!els.serviceModal.classList.contains('hidden')) {
+  if (isModalVisible(els.serviceModal)) {
     els.serviceModalTitle.textContent = state.editingServiceId
       ? t('serviceModal.editTitle')
       : t('serviceModal.addTitle');
@@ -229,10 +286,13 @@ function applyAllLocalization() {
     renderServices();
     renderDockTabs();
     updateResumeBar();
-    if (!els.networkModal.classList.contains('hidden')) {
+    if (isModalVisible(els.networkModal)) {
       renderNetworkSheet();
+      renderPairingCard();
     }
   }
+
+  requestAnimationFrame(() => updateSegmentedIndicator());
 }
 
 function toggleLanguage() {
@@ -241,10 +301,37 @@ function toggleLanguage() {
   applyAllLocalization();
 }
 
-function syncModeButtons() {
+function updateSegmentedIndicator({ immediate = false } = {}) {
+  if (!els.modeSegmented || !els.segIndicator) return;
+  const activeBtn = els.modeSegmented.querySelector('.seg-btn.active');
+  if (!activeBtn) return;
+
+  if (immediate) {
+    els.modeSegmented.classList.remove('is-ready');
+  }
+
+  const left = activeBtn.offsetLeft;
+  const width = activeBtn.offsetWidth;
+  if (width > 0) {
+    els.segIndicator.style.transform = `translateX(${left}px)`;
+    els.segIndicator.style.width = `${width}px`;
+    els.modeSegmented.classList.add('is-measured');
+  }
+
+  if (immediate) {
+    requestAnimationFrame(() => {
+      els.modeSegmented?.classList.add('is-ready');
+    });
+  }
+}
+
+function syncModeButtons(options = {}) {
   document.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.mode === state.mode);
+    const isActive = btn.dataset.mode === state.mode;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
   });
+  updateSegmentedIndicator(options);
 }
 
 function setMode(mode) {
@@ -275,7 +362,9 @@ function updateHostPill() {
   } else {
     els.hostDot.classList.remove('override');
     if (matched) {
-      if (matched.kind === 'zerotier') {
+      if (matched.kind === 'easytier') {
+        text = t('host.easytier', { host: active });
+      } else if (matched.kind === 'zerotier') {
         text = t('host.zt', { host: active });
       } else if (matched.kind === 'tailscale') {
         text = t('host.tailscale', { host: active });
@@ -296,6 +385,9 @@ function renderTelemetry() {
 
   els.teleHost.textContent = sys?.hostname || '—';
   els.teleOnline.textContent = `${onlineCount}/${services.length}`;
+  if (els.teleOnlineDot) {
+    els.teleOnlineDot.classList.toggle('is-live', onlineCount > 0);
+  }
   els.teleLoad.textContent = sys ? String(sys.load1.toFixed(2)) : '—';
   els.teleMem.textContent = sys ? `${sys.memUsedGB}/${sys.memTotalGB}G` : '—';
 
@@ -312,6 +404,7 @@ function renderTelemetry() {
 
 function renderServices() {
   const services = state.data?.services || [];
+  const shouldStagger = !state.hasInitialRendered && !prefersReducedMotion();
   els.servicesContainer.textContent = '';
 
   if (services.length === 0) {
@@ -319,6 +412,7 @@ function renderServices() {
     empty.className = 'empty-state';
     empty.textContent = t('services.empty');
     els.servicesContainer.appendChild(empty);
+    state.hasInitialRendered = true;
     return;
   }
 
@@ -329,12 +423,18 @@ function renderServices() {
     grouped.get(key).push(svc);
   }
 
+  let staggerIndex = 0;
+
   for (const groupKey of GROUP_KEYS) {
     const list = grouped.get(groupKey);
     if (!list || list.length === 0) continue;
 
     const section = document.createElement('section');
-    section.className = 'service-section';
+    section.className = shouldStagger ? 'service-section enter-stagger' : 'service-section';
+    if (shouldStagger) {
+      section.style.setProperty('--stagger-i', String(Math.min(staggerIndex, 10)));
+      staggerIndex += 1;
+    }
 
     const header = document.createElement('div');
     header.className = 'section-header';
@@ -357,6 +457,11 @@ function renderServices() {
       const isOnline = Boolean(svc.status?.online);
       const row = document.createElement('div');
       row.className = `service-row ${isOnline ? 'is-online' : 'is-offline'}`;
+      if (shouldStagger) {
+        row.classList.add('enter-stagger');
+        row.style.setProperty('--stagger-i', String(Math.min(staggerIndex, 10)));
+        staggerIndex += 1;
+      }
 
       const mainBtn = document.createElement('button');
       mainBtn.type = 'button';
@@ -364,9 +469,11 @@ function renderServices() {
       mainBtn.title = buildServiceUrl(svc);
       mainBtn.addEventListener('click', () => openService(svc));
 
+      const iconKey = svc.icon && ICONS[svc.icon] ? svc.icon : 'globe';
       const iconBox = document.createElement('div');
       iconBox.className = 'service-icon';
-      iconBox.innerHTML = ICONS[svc.icon] || ICONS.globe;
+      iconBox.dataset.icon = iconKey;
+      iconBox.innerHTML = ICONS[iconKey];
 
       const info = document.createElement('div');
       info.className = 'service-info';
@@ -427,6 +534,8 @@ function renderServices() {
     section.append(header, flush);
     els.servicesContainer.appendChild(section);
   }
+
+  state.hasInitialRendered = true;
 }
 
 function openService(svc) {
@@ -483,6 +592,7 @@ function openInWorkspace(serviceId) {
   const svc = (state.data?.services || []).find((s) => s.id === serviceId);
   if (!svc) return;
 
+  clearTimeout(state.workspaceCloseTimer);
   state.openFrameIds.add(svc.id);
   state.activeWorkspaceId = svc.id;
   state.inWorkspace = true;
@@ -504,10 +614,18 @@ function openInWorkspace(serviceId) {
   }
 
   for (const [id, frameEl] of state.frameMap.entries()) {
-    frameEl.classList.toggle('hidden', id !== svc.id);
+    frameEl.classList.toggle('is-inactive', id !== svc.id);
   }
 
+  const wasHidden = els.workspaceView.classList.contains('hidden');
   els.workspaceView.classList.remove('hidden');
+  if (wasHidden) {
+    requestAnimationFrame(() => {
+      els.workspaceView.classList.add('is-open');
+    });
+  } else {
+    els.workspaceView.classList.add('is-open');
+  }
   els.homeView.classList.add('hidden');
   renderDockTabs();
   updateResumeBar();
@@ -515,9 +633,21 @@ function openInWorkspace(serviceId) {
 
 function exitWorkspace() {
   state.inWorkspace = false;
-  els.workspaceView.classList.add('hidden');
   els.homeView.classList.remove('hidden');
+  els.workspaceView.classList.remove('is-open');
+  clearTimeout(state.workspaceCloseTimer);
+  const finish = () => {
+    if (!state.inWorkspace) {
+      els.workspaceView.classList.add('hidden');
+    }
+  };
+  if (prefersReducedMotion()) {
+    finish();
+  } else {
+    state.workspaceCloseTimer = setTimeout(finish, 210);
+  }
   updateResumeBar();
+  requestAnimationFrame(() => updateSegmentedIndicator({ immediate: true }));
 }
 
 function reloadActiveFrame() {
@@ -541,10 +671,12 @@ function openActiveFrameExternal() {
   window.open(buildServiceUrl(svc), '_blank', 'noopener');
 }
 
-async function copyText(text) {
+async function copyText(text, toastMessage = null) {
+  const successMsg = toastMessage || t('toast.copied', { text });
   try {
     await navigator.clipboard.writeText(text);
-    showToast(t('toast.copied', { text }));
+    showToast(successMsg);
+    return true;
   } catch {
     const ta = document.createElement('textarea');
     ta.value = text;
@@ -552,13 +684,91 @@ async function copyText(text) {
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
+    let ok = false;
     try {
-      document.execCommand('copy');
-      showToast(t('toast.copied', { text }));
+      ok = document.execCommand('copy');
+      showToast(ok ? successMsg : t('toast.copyFailed'));
     } catch {
       showToast(t('toast.copyFailed'));
     }
     ta.remove();
+    return ok;
+  }
+}
+
+function resolvePairingDisplay() {
+  const api = state.pairingData;
+  if (api && typeof api.pairingUri === 'string' && api.pairingUri.includes('urls=')) {
+    const endpoints = Array.isArray(api.endpoints) ? api.endpoints : [];
+    const hasUrls = /urls=[^&]+/.test(api.pairingUri);
+    if (hasUrls) {
+      return {
+        uri: api.pairingUri,
+        routeCount: endpoints.length || 1,
+      };
+    }
+  }
+  const fallback = buildFallbackPairingUri(
+    state.data?.title || t('app.defaultTitle'),
+    state.data?.networkInterfaces || [],
+  );
+  return {
+    uri: fallback.uri,
+    routeCount: fallback.urlCount,
+  };
+}
+
+function renderPairingCard() {
+  if (!els.pairingQrContainer) return;
+  const { uri, routeCount } = resolvePairingDisplay();
+  state.pairingUri = uri;
+
+  if (els.pairingRoutesSummary) {
+    els.pairingRoutesSummary.textContent =
+      routeCount === 1
+        ? t('network.pairingRouteOne')
+        : routeCount > 1
+          ? t('network.pairingRoutesCount', { count: routeCount })
+          : '';
+  }
+
+  if (els.pairingUriPreview) {
+    els.pairingUriPreview.textContent = uri || t('network.pairingUnavailable');
+    els.pairingUriPreview.title = uri || '';
+  }
+
+  if (els.btnCopyPairing) {
+    els.btnCopyPairing.disabled = !uri;
+  }
+
+  if (!uri) {
+    els.pairingQrContainer.innerHTML = `<span class="qr-empty">${t('network.pairingUnavailable')}</span>`;
+    return;
+  }
+
+  try {
+    els.pairingQrContainer.innerHTML = renderQrSvg(uri, {
+      margin: 4,
+      dark: '#000000',
+      light: '#FFFFFF',
+      label: t('network.pairingQrAlt'),
+    });
+  } catch {
+    els.pairingQrContainer.innerHTML = `<span class="qr-empty">${t('network.pairingUnavailable')}</span>`;
+  }
+}
+
+async function fetchPairingInfo() {
+  try {
+    const res = await fetch('/api/pairing', { cache: 'no-store' });
+    if (!res.ok) return;
+    const payload = await res.json();
+    state.pairingData = payload;
+    if (isModalVisible(els.networkModal)) {
+      renderPairingCard();
+    }
+  } catch {
+    // Keep fallback URI derived from networkInterfaces
   }
 }
 
@@ -610,6 +820,7 @@ function renderNetworkSheet() {
     const urlText = document.createElement('span');
     urlText.className = 'net-url mono';
     urlText.textContent = net.portalUrl;
+    urlText.title = net.portalUrl;
     info.append(name, urlText);
 
     const actions = document.createElement('div');
@@ -641,6 +852,7 @@ function renderIconPicker() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `icon-option ${state.selectedIcon === key ? 'selected' : ''}`;
+    btn.dataset.icon = key;
     btn.innerHTML = svg;
     btn.title = key;
     btn.addEventListener('click', () => {
@@ -653,16 +865,48 @@ function renderIconPicker() {
 
 function openModal(id) {
   const el = document.getElementById(id);
-  if (el) el.classList.remove('hidden');
+  if (!el) return;
+  const pendingTimer = state.modalCloseTimers.get(id);
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    state.modalCloseTimers.delete(id);
+  }
+  el.classList.remove('hidden');
+  if (prefersReducedMotion()) {
+    el.classList.add('is-open');
+  } else {
+    void el.offsetWidth;
+    requestAnimationFrame(() => {
+      el.classList.add('is-open');
+    });
+  }
 }
 
 function closeModal(id) {
   const el = document.getElementById(id);
-  if (el) el.classList.add('hidden');
+  if (!el || el.classList.contains('hidden')) return;
+
+  el.classList.remove('is-open');
   if (id === 'service-modal') {
     state.editingServiceId = null;
   }
   resetDeleteConfirm();
+
+  const existingTimer = state.modalCloseTimers.get(id);
+  if (existingTimer) clearTimeout(existingTimer);
+
+  const finalize = () => {
+    state.modalCloseTimers.delete(id);
+    if (!el.classList.contains('is-open')) {
+      el.classList.add('hidden');
+    }
+  };
+
+  if (prefersReducedMotion()) {
+    finalize();
+  } else {
+    state.modalCloseTimers.set(id, setTimeout(finalize, 220));
+  }
 }
 
 function resetDeleteConfirm() {
@@ -713,6 +957,13 @@ function openServiceModal(svc = null) {
 
   renderIconPicker();
   openModal('service-modal');
+}
+
+function openNetworkModal() {
+  renderNetworkSheet();
+  renderPairingCard();
+  openModal('network-modal');
+  fetchPairingInfo();
 }
 
 async function runPortDiscovery() {
@@ -856,6 +1107,10 @@ function applyStatusPayload(payload) {
   renderServices();
   renderDockTabs();
   updateResumeBar();
+  if (isModalVisible(els.networkModal)) {
+    renderNetworkSheet();
+    renderPairingCard();
+  }
 }
 
 async function fetchStatus(fresh = false) {
@@ -894,14 +1149,25 @@ function bindEvents() {
   els.btnAdd.addEventListener('click', () => openServiceModal(null));
   els.btnRefresh.addEventListener('click', () => fetchStatus(true));
 
-  els.hostPill.addEventListener('click', () => {
-    renderNetworkSheet();
-    openModal('network-modal');
-  });
-  els.btnNetworkFooter.addEventListener('click', () => {
-    renderNetworkSheet();
-    openModal('network-modal');
-  });
+  els.hostPill.addEventListener('click', openNetworkModal);
+  els.btnNetworkFooter.addEventListener('click', openNetworkModal);
+
+  if (els.btnCopyPairing) {
+    els.btnCopyPairing.addEventListener('click', async () => {
+      if (!state.pairingUri) return;
+      const ok = await copyText(state.pairingUri, t('toast.pairingCopied'));
+      if (ok) {
+        const labelSpan = els.btnCopyPairing.querySelector('span');
+        els.btnCopyPairing.classList.add('is-copied');
+        if (labelSpan) labelSpan.textContent = t('network.pairingCopied');
+        clearTimeout(state.copyFeedbackTimer);
+        state.copyFeedbackTimer = setTimeout(() => {
+          els.btnCopyPairing.classList.remove('is-copied');
+          if (labelSpan) labelSpan.textContent = t('network.pairingCopy');
+        }, 1800);
+      }
+    });
+  }
 
   els.btnBackHome.addEventListener('click', exitWorkspace);
   els.btnResumeWorkspace.addEventListener('click', () => {
@@ -938,6 +1204,15 @@ function bindEvents() {
       fetchStatus(false);
     }
   });
+
+  window.addEventListener('resize', () => {
+    updateSegmentedIndicator({ immediate: true });
+  });
+
+  if (typeof ResizeObserver !== 'undefined' && els.modeSegmented) {
+    const ro = new ResizeObserver(() => updateSegmentedIndicator({ immediate: true }));
+    ro.observe(els.modeSegmented);
+  }
 }
 
 function registerServiceWorker() {
@@ -949,7 +1224,7 @@ function registerServiceWorker() {
 // Init
 initLocale();
 applyAllLocalization();
-syncModeButtons();
+syncModeButtons({ immediate: true });
 bindEvents();
 registerServiceWorker();
 fetchStatus(false);

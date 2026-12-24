@@ -1,9 +1,10 @@
-const CACHE_NAME = 'kata-portal-v3';
+const CACHE_NAME = 'kata-portal-v4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/app.css',
   '/i18n.js',
+  '/qr.js',
   '/app.js',
   '/manifest.webmanifest',
   '/icon.svg',

@@ -5,13 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   DEFAULT_TITLE,
+  buildPairingUri,
   createPortalServer,
   extractHtmlTitle,
+  getNetworkInterfaces,
   loadConfig,
   sanitizeServiceInput,
   saveConfig,
   slugifyId,
 } from '../src/server.mjs';
+import { encodeQrMatrix, getQrCapacity, renderQrSvg } from '../public/qr.js';
 
 describe('portal helpers', () => {
   it('slugifies service names and falls back cleanly', () => {
@@ -60,6 +63,121 @@ describe('portal helpers', () => {
       () => sanitizeServiceInput({ name: 'Bad URL', customUrl: 'ftp://example.com' }),
       /only supports http:\/\/ or https:\/\//,
     );
+  });
+
+  it('detects EasyTier interfaces ahead of ZeroTier, Tailscale, and LAN', () => {
+    const fakeIfaces = {
+      lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1' }],
+      docker0: [{ family: 'IPv4', internal: false, address: '172.17.0.1' }],
+      'br-abc': [{ family: 'IPv4', internal: false, address: '172.18.0.1' }],
+      veth123: [{ family: 'IPv4', internal: false, address: '169.254.1.1' }],
+      Mihomo: [{ family: 'IPv4', internal: false, address: '198.18.0.1' }],
+      eth0: [
+        { family: 'IPv6', internal: false, address: 'fe80::1' },
+        { family: 'IPv4', internal: false, address: '192.168.1.50' },
+      ],
+      tailscale0: [{ family: 'IPv4', internal: false, address: '100.64.0.12' }],
+      zt3jabcd: [{ family: 'IPv4', internal: false, address: '10.144.0.8' }],
+      easytier0: [{ family: 'IPv4', internal: false, address: '10.11.11.2' }],
+      ET1: [{ family: 'IPv4', internal: false, address: '10.11.12.9' }],
+      wg0: [{ family: 'IPv4', internal: false, address: '10.200.0.1' }],
+    };
+
+    const result = getNetworkInterfaces(1109, fakeIfaces);
+    assert.deepEqual(
+      result.map((r) => [r.iface, r.kind, r.label, r.priority, r.portalUrl]),
+      [
+        ['easytier0', 'easytier', 'EasyTier (easytier0)', 8, 'http://10.11.11.2:1109'],
+        ['ET1', 'easytier', 'EasyTier (ET1)', 8, 'http://10.11.12.9:1109'],
+        ['zt3jabcd', 'zerotier', 'ZeroTier (zt3jabcd)', 10, 'http://10.144.0.8:1109'],
+        ['tailscale0', 'tailscale', 'Tailscale (tailscale0)', 15, 'http://100.64.0.12:1109'],
+        ['eth0', 'lan', 'LAN (eth0)', 20, 'http://192.168.1.50:1109'],
+        ['wg0', 'other', 'wg0', 50, 'http://10.200.0.1:1109'],
+      ],
+    );
+  });
+
+  it('builds compact priority-sorted kataportal://pair URIs', () => {
+    const uri = buildPairingUri('Kata Portal', [
+      { address: '192.168.1.10', priority: 20, portalUrl: 'http://192.168.1.10:1109' },
+      { address: '10.11.11.2', priority: 8, portalUrl: 'http://10.11.11.2:1109' },
+      { address: '10.144.0.5', priority: 10, portalUrl: 'http://10.144.0.5:1109' },
+      { address: '10.11.11.2', priority: 8, portalUrl: 'http://10.11.11.2:1109' },
+    ]);
+    assert.equal(
+      uri,
+      'kataportal://pair?title=Kata%20Portal&urls=http://10.11.11.2:1109,http://10.144.0.5:1109,http://192.168.1.10:1109',
+    );
+    const parsed = new URL(uri);
+    assert.equal(parsed.protocol, 'kataportal:');
+    assert.equal(parsed.hostname, 'pair');
+    assert.equal(parsed.searchParams.get('title'), 'Kata Portal');
+    assert.deepEqual(parsed.searchParams.get('urls').split(','), [
+      'http://10.11.11.2:1109',
+      'http://10.144.0.5:1109',
+      'http://192.168.1.10:1109',
+    ]);
+  });
+});
+
+describe('pure-JS QR encoder (public/qr.js)', () => {
+  it('encodes valid QR matrices across versions 1..10 with finder, timing, and dark module', () => {
+    assert.equal(getQrCapacity(1, 'M'), 14);
+    assert.equal(getQrCapacity(1, 'L'), 17);
+    assert.equal(getQrCapacity(10, 'M'), 213);
+    assert.equal(getQrCapacity(10, 'L'), 271);
+
+    const shortQr = encodeQrMatrix('Hello', { ecc: 'M' });
+    assert.equal(shortQr.version, 1);
+    assert.equal(shortQr.ecc, 'M');
+    assert.equal(shortQr.size, 21);
+    assert.equal(shortQr.modules.length, 21);
+    assert.equal(shortQr.modules[0].length, 21);
+
+    // Top-left 7x7 finder outer ring and 3x3 center
+    assert.equal(shortQr.modules[0][0], true);
+    assert.equal(shortQr.modules[1][1], false);
+    assert.equal(shortQr.modules[3][3], true);
+    assert.equal(shortQr.modules[7][0], false); // separator
+
+    // Fixed dark module at (4*v + 9, 8)
+    assert.equal(shortQr.modules[4 * shortQr.version + 9][8], true);
+
+    // Timing pattern alternating on row 6 and col 6
+    for (let i = 8; i < shortQr.size - 8; i += 1) {
+      assert.equal(shortQr.modules[6][i], i % 2 === 0);
+      assert.equal(shortQr.modules[i][6], i % 2 === 0);
+    }
+
+    // Multi-block V7+ and auto-fallback from M to L above 213 bytes
+    const pairingPayload =
+      'kataportal://pair?title=Kata%20Portal&urls=http://10.11.11.2:1109,http://10.144.0.8:1109,http://192.168.1.50:1109';
+    const pairQr = encodeQrMatrix(pairingPayload);
+    assert.ok(pairQr.version >= 6 && pairQr.version <= 10);
+    assert.equal(pairQr.size, 17 + pairQr.version * 4);
+    assert.equal(pairQr.modules[4 * pairQr.version + 9][8], true);
+
+    const longFallback = encodeQrMatrix('x'.repeat(240));
+    assert.equal(longFallback.version, 10);
+    assert.equal(longFallback.ecc, 'L');
+    assert.equal(longFallback.size, 57);
+
+    assert.throws(() => encodeQrMatrix('x'.repeat(300)), RangeError);
+  });
+
+  it('renders a clean black-on-white SVG with 4-module quiet zone', () => {
+    const uri = 'kataportal://pair?title=Kata%20Portal&urls=http://10.11.11.2:1109';
+    const qr = encodeQrMatrix(uri);
+    const expectedViewBox = qr.size + 8;
+    const svg = renderQrSvg(uri, { label: 'Pairing QR' });
+
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    assert.match(svg, new RegExp(`viewBox="0 0 ${expectedViewBox} ${expectedViewBox}"`));
+    assert.match(svg, /shape-rendering="crispEdges"/);
+    assert.match(svg, /aria-label="Pairing QR"/);
+    assert.match(svg, new RegExp(`<rect width="${expectedViewBox}" height="${expectedViewBox}" fill="#FFFFFF"\/>`));
+    assert.match(svg, /<path d="M\d+ \d+h\d+v1h-\d+z.*?" fill="#000000"\/>/);
+    assert.match(svg, /<\/svg>$/);
   });
 });
 
@@ -129,6 +247,14 @@ describe('portal HTTP API and persistence', () => {
           priority: 20,
           portalUrl: 'http://192.0.2.10:1109',
         },
+        {
+          iface: 'easytier0',
+          address: '10.11.11.2',
+          kind: 'easytier',
+          label: 'EasyTier (easytier0)',
+          priority: 8,
+          portalUrl: 'http://10.11.11.2:1109',
+        },
       ],
       discoverPortsFn: async () => [
         {
@@ -183,6 +309,25 @@ describe('portal HTTP API and persistence', () => {
     const disc = await (await fetch(`${baseUrl}/api/discover`)).json();
     assert.equal(disc.discovered.length, 1);
     assert.equal(disc.discovered[0].port, 9090);
+  });
+
+  it('serves GET /api/pairing with priority-sorted endpoints and compact pairingUri', async () => {
+    const res = await fetch(`${baseUrl}/api/pairing`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+
+    assert.equal(data.version, 1);
+    assert.equal(data.title, 'Kata Portal');
+    assert.equal(data.subtitle, 'Test Gateway');
+    assert.ok(Number.isInteger(data.port) && data.port > 0);
+    assert.equal(data.endpoints.length, 2);
+    assert.equal(data.endpoints[0].kind, 'easytier');
+    assert.equal(data.endpoints[0].priority, 8);
+    assert.equal(data.endpoints[1].kind, 'lan');
+    assert.equal(
+      data.pairingUri,
+      'kataportal://pair?title=Kata%20Portal&urls=http://10.11.11.2:1109,http://192.0.2.10:1109',
+    );
   });
 
   it('supports full service CRUD, duplicate ID handling, reorder, and validation', async () => {
@@ -264,6 +409,10 @@ describe('portal HTTP API and persistence', () => {
     const i18nRes = await fetch(`${baseUrl}/i18n.js`);
     assert.equal(i18nRes.status, 200);
     assert.match(i18nRes.headers.get('content-type') || '', /javascript/);
+
+    const qrRes = await fetch(`${baseUrl}/qr.js`);
+    assert.equal(qrRes.status, 200);
+    assert.match(qrRes.headers.get('content-type') || '', /javascript/);
 
     const manifestRes = await fetch(`${baseUrl}/manifest.webmanifest`);
     assert.equal(manifestRes.status, 200);

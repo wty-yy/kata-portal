@@ -1,0 +1,1153 @@
+package io.katastack.portal.ui.screens
+
+import android.content.pm.ActivityInfo
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.katastack.portal.model.PortalRoute
+import io.katastack.portal.model.PortalService
+import io.katastack.portal.model.ServiceLocalPrefs
+import io.katastack.portal.model.WebViewSessionInfo
+import io.katastack.portal.ui.components.PillTag
+import io.katastack.portal.ui.components.ServiceIconTile
+import io.katastack.portal.ui.components.StatusDot
+import io.katastack.portal.ui.components.WeChatSwitchRow
+import io.katastack.portal.ui.i18n.LocalPortalStrings
+import io.katastack.portal.ui.theme.PortalTheme
+import io.katastack.portal.ui.theme.findActivity
+import io.katastack.portal.webview.WebViewPoolManager
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServiceWebViewScreen(
+    visible: Boolean,
+    webViewPool: WebViewPoolManager,
+    activeSession: WebViewSessionInfo?,
+    activeRoute: PortalRoute?,
+    allSessions: List<WebViewSessionInfo>,
+    pinnedServices: List<PortalService>,
+    localPrefs: ServiceLocalPrefs,
+    fullscreenMode: Boolean,
+    landscapeLocked: Boolean,
+    onBackToList: () -> Unit,
+    onSmartBack: () -> Unit,
+    onReload: () -> Unit,
+    onReloadCurrentRoute: (String) -> Unit,
+    onDismissRouteBanner: (String) -> Unit,
+    onToggleFullscreen: () -> Unit,
+    onToggleLandscape: () -> Unit,
+    onOpenExternal: () -> Unit,
+    onCloseActiveSession: () -> Unit,
+    onCloseSessionFromSwitcher: (String) -> Unit,
+    onCloseAllSessions: () -> Unit,
+    onSwitchToSession: (String) -> Unit,
+    onOpenPinnedService: (PortalService) -> Unit,
+    onUpdateLocalPrefs: (String, (ServiceLocalPrefs) -> ServiceLocalPrefs) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalPortalStrings.current
+    val colors = PortalTheme.colors
+    val view = LocalView.current
+
+    var quickSwitcherExpanded by remember { mutableStateOf(false) }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    var floatingMenuExpanded by remember { mutableStateOf(false) }
+    var showPrefsSheet by remember { mutableStateOf(false) }
+
+    // Close overlays whenever leaving WebView screen
+    LaunchedEffect(visible) {
+        if (!visible) {
+            quickSwitcherExpanded = false
+            overflowExpanded = false
+            floatingMenuExpanded = false
+            showPrefsSheet = false
+        }
+    }
+
+    // Immersive Fullscreen system bar control via WindowInsetsControllerCompat
+    DisposableEffect(visible, fullscreenMode) {
+        val activity = view.context.findActivity()
+        if (activity != null) {
+            val controller = WindowCompat.getInsetsController(activity.window, view)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (visible && fullscreenMode) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            val act = view.context.findActivity()
+            if (act != null) {
+                WindowCompat.getInsetsController(act.window, view)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    // Per-service landscape lock (always restores unspecified orientation on return to Home)
+    DisposableEffect(visible, landscapeLocked) {
+        val activity = view.context.findActivity()
+        if (activity != null) {
+            activity.requestedOrientation = if (visible && landscapeLocked) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+        onDispose {
+            view.context.findActivity()?.requestedOrientation =
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    // Smart BackHandler: dropdown -> floating menu -> webView.goBack() -> return to Home keeping alive
+    BackHandler(enabled = visible) {
+        when {
+            showPrefsSheet -> showPrefsSheet = false
+            quickSwitcherExpanded -> quickSwitcherExpanded = false
+            floatingMenuExpanded -> floatingMenuExpanded = false
+            else -> onSmartBack()
+        }
+    }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (quickSwitcherExpanded) 180f else 0f,
+        animationSpec = tween(200),
+        label = "switcherChevron",
+    )
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = ((activeSession?.progress ?: 100) / 100f).coerceIn(0f, 1f),
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "webProgress",
+    )
+
+    val showProgressLine = activeSession != null && (activeSession.isLoading || activeSession.progress < 100)
+
+    val routeDisplayName = activeRoute?.let { strings.routeKindLabel(it.kind.wireName) } ?: strings.routeKindCustom
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.surface)
+            .then(
+                if (fullscreenMode) Modifier.imePadding()
+                else Modifier
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Compact WeChat Topbar (~48dp) — collapses smoothly in fullscreen mode
+            AnimatedVisibility(
+                visible = !fullscreenMode,
+                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.bar)
+                        .statusBarsPadding(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Left: ALWAYS returns directly to Home list keeping WebView alive
+                        IconButton(
+                            onClick = {
+                                quickSwitcherExpanded = false
+                                onBackToList()
+                            },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = strings.webBack,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+
+                        // Center: tappable title + route subtitle -> animated quick switcher
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { quickSwitcherExpanded = !quickSwitcherExpanded }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = activeSession?.serviceName ?: strings.appTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.5.sp,
+                                    ),
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .rotate(chevronRotation),
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                StatusDot(
+                                    online = activeSession != null && !activeSession.needsRouteReload,
+                                    size = 5.dp,
+                                )
+                                val subtitle = buildString {
+                                    if (activeSession?.isCustomUrl == true) {
+                                        append(activeSession.loadedHost)
+                                    } else {
+                                        append(routeDisplayName)
+                                        val host = activeSession?.loadedHost.orEmpty()
+                                        if (host.isNotBlank()) {
+                                            append(" · ")
+                                            append(host)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        // Right: Overflow menu
+                        Box {
+                            IconButton(
+                                onClick = { overflowExpanded = true },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = null,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false },
+                                containerColor = colors.surface,
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.webMenuReload, color = colors.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Refresh, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        onReload()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (fullscreenMode) strings.webMenuExitFullscreen else strings.webMenuFullscreen,
+                                            color = colors.textPrimary,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (fullscreenMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                            null,
+                                            tint = colors.textPrimary,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        onToggleFullscreen()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (landscapeLocked) strings.webMenuUnlockOrientation else strings.webMenuLandscape,
+                                            color = colors.textPrimary,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.ScreenRotation, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        onToggleLandscape()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.webMenuOpenExternal, color = colors.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        onOpenExternal()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(strings.webMenuPreferences, color = colors.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Tune, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        showPrefsSheet = true
+                                    },
+                                )
+                                HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                                DropdownMenuItem(
+                                    text = { Text(strings.webMenuCloseSession, color = colors.offlineRed) },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Close, null, tint = colors.offlineRed, modifier = Modifier.size(19.dp))
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        onCloseActiveSession()
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                }
+            }
+
+            // Thin animated loading progress line right under topbar
+            AnimatedVisibility(
+                visible = showProgressLine,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(260)),
+            ) {
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = colors.accent,
+                    trackColor = Color.Transparent,
+                )
+            }
+
+            // Animated collapsible route-migration banner
+            AnimatedVisibility(
+                visible = activeSession?.needsRouteReload == true,
+                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
+            ) {
+                val sid = activeSession?.serviceId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.warningAmberSoft)
+                        .clickable {
+                            if (sid != null) onReloadCurrentRoute(sid)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = colors.warningAmber,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.routeSwitchedBanner(routeDisplayName),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.warningAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { if (sid != null) onReloadCurrentRoute(sid) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = strings.webRouteReloadAction,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.warningAmber,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    TextButton(
+                        onClick = { if (sid != null) onDismissRouteBanner(sid) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = strings.webRouteDismissAction,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+
+            // Persistent Android FrameLayout WebView container + Quick Switcher & Fullscreen Pill overlays
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                val containerWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                val containerHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+
+                PersistentWebViewHost(
+                    webViewPool = webViewPool,
+                    visible = visible,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // Animated Quick-Switcher dropdown overlay (Running + Pinned services)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = quickSwitcherExpanded,
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(140)),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(colors.scrim)
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                                onClick = { quickSwitcherExpanded = false },
+                            ),
+                    )
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = quickSwitcherExpanded,
+                    enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
+                ) {
+                    QuickSwitcherDropdown(
+                        activeServiceId = activeSession?.serviceId,
+                        sessions = allSessions,
+                        pinnedServices = pinnedServices,
+                        onSelectSession = { serviceId ->
+                            quickSwitcherExpanded = false
+                            onSwitchToSession(serviceId)
+                        },
+                        onSelectPinned = { service ->
+                            quickSwitcherExpanded = false
+                            onOpenPinnedService(service)
+                        },
+                        onCloseSession = { serviceId ->
+                            onCloseSessionFromSwitcher(serviceId)
+                        },
+                        onCloseAll = {
+                            quickSwitcherExpanded = false
+                            onCloseAllSessions()
+                        },
+                        onBackHome = {
+                            quickSwitcherExpanded = false
+                            onBackToList()
+                        },
+                    )
+                }
+
+                // Draggable semi-transparent floating pill in Fullscreen Immersive mode
+                if (visible && fullscreenMode) {
+                    FullscreenFloatingPill(
+                        containerWidthPx = containerWidthPx,
+                        containerHeightPx = containerHeightPx,
+                        menuExpanded = floatingMenuExpanded,
+                        landscapeLocked = landscapeLocked,
+                        onToggleMenu = { floatingMenuExpanded = !floatingMenuExpanded },
+                        onDismissMenu = { floatingMenuExpanded = false },
+                        onOpenQuickSwitcher = {
+                            floatingMenuExpanded = false
+                            quickSwitcherExpanded = true
+                        },
+                        onReload = {
+                            floatingMenuExpanded = false
+                            onReload()
+                        },
+                        onToggleLandscape = {
+                            floatingMenuExpanded = false
+                            onToggleLandscape()
+                        },
+                        onExitFullscreen = {
+                            floatingMenuExpanded = false
+                            onToggleFullscreen()
+                        },
+                        onBackHome = {
+                            floatingMenuExpanded = false
+                            onBackToList()
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    // Per-service preferences bottom sheet
+    val currentServiceId = activeSession?.serviceId
+    if (showPrefsSheet && currentServiceId != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showPrefsSheet = false },
+            sheetState = sheetState,
+            containerColor = colors.surface,
+            contentColor = colors.textPrimary,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+            ) {
+                Text(
+                    text = "${activeSession.serviceName} · ${strings.sheetLocalPrefsHeader}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                WeChatSwitchRow(
+                    title = strings.sheetPrefFullscreen,
+                    checked = localPrefs.preferFullscreen,
+                    onCheckedChange = { checked ->
+                        onUpdateLocalPrefs(currentServiceId) { it.copy(preferFullscreen = checked) }
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = colors.divider)
+                WeChatSwitchRow(
+                    title = strings.sheetPrefLandscape,
+                    checked = localPrefs.preferLandscape,
+                    onCheckedChange = { checked ->
+                        onUpdateLocalPrefs(currentServiceId) { it.copy(preferLandscape = checked) }
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = colors.divider)
+                WeChatSwitchRow(
+                    title = strings.sheetPrefOpenExternal,
+                    checked = localPrefs.openExternal,
+                    onCheckedChange = { checked ->
+                        onUpdateLocalPrefs(currentServiceId) { it.copy(openExternal = checked) }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersistentWebViewHost(
+    webViewPool: WebViewPoolManager,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var containerRef by remember { mutableStateOf<FrameLayout?>(null) }
+
+    DisposableEffect(webViewPool) {
+        onDispose {
+            containerRef?.let { webViewPool.detachContainer(it) }
+            containerRef = null
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            FrameLayout(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                containerRef = this
+                webViewPool.attachContainer(this)
+            }
+        },
+        update = { container ->
+            if (containerRef !== container) {
+                containerRef = container
+                webViewPool.attachContainer(container)
+            }
+            // Use View.INVISIBLE when offscreen so xterm.js keeps exact viewport dimensions
+            // while preventing hidden WebViews from intercepting touch or IME focus.
+            container.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        },
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickSwitcherDropdown(
+    activeServiceId: String?,
+    sessions: List<WebViewSessionInfo>,
+    pinnedServices: List<PortalService>,
+    onSelectSession: (String) -> Unit,
+    onSelectPinned: (PortalService) -> Unit,
+    onCloseSession: (String) -> Unit,
+    onCloseAll: () -> Unit,
+    onBackHome: () -> Unit,
+) {
+    val strings = LocalPortalStrings.current
+    val colors = PortalTheme.colors
+    val sessionsById = remember(sessions) { sessions.associateBy { it.serviceId } }
+    val pinnedIds = remember(pinnedServices) { pinnedServices.map { it.id }.toSet() }
+    val nonPinnedRunningSessions = remember(sessions, pinnedIds) {
+        sessions.filterNot { it.serviceId in pinnedIds }
+    }
+
+    Surface(
+        color = colors.surface,
+        shadowElevation = 8.dp,
+        shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 390.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (sessions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${strings.webQuickSwitcherRunning} (${sessions.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary,
+                        )
+                        Text(
+                            text = strings.quickSwitcherSwipeHint,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = colors.textTertiary,
+                        )
+                    }
+                    TextButton(
+                        onClick = onCloseAll,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = strings.runningCloseAll,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.offlineRed,
+                        )
+                    }
+                }
+            }
+
+            // Non-pinned running sessions (disappear smoothly when swiped closed)
+            nonPinnedRunningSessions.forEachIndexed { idx, session ->
+                key("run_${session.serviceId}") {
+                    val isCurrent = session.serviceId == activeServiceId
+                    QuickSwitcherSwipeRow(
+                        isRunning = true,
+                        remainsAfterClose = false,
+                        onClose = { onCloseSession(session.serviceId) },
+                    ) {
+                        QuickSwitcherItemContent(
+                            iconId = session.icon,
+                            name = session.serviceName,
+                            subtitle = session.pageTitle.takeIf {
+                                it.isNotBlank() && !it.equals(session.serviceName, ignoreCase = true)
+                            },
+                            isCurrent = isCurrent,
+                            isRunning = true,
+                            isOnline = true,
+                            onClick = { onSelectSession(session.serviceId) },
+                        )
+                    }
+                    if (idx < nonPinnedRunningSessions.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 58.dp),
+                            thickness = 0.5.dp,
+                            color = colors.divider,
+                        )
+                    }
+                }
+            }
+
+            // Pinned services (stay listed in stable order; running ones snap cleanly back to stopped when swiped)
+            if (pinnedServices.isNotEmpty()) {
+                if (nonPinnedRunningSessions.isNotEmpty()) {
+                    HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                }
+                Text(
+                    text = strings.webQuickSwitcherPinned,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                )
+                pinnedServices.forEachIndexed { idx, service ->
+                    key("pin_${service.id}") {
+                        val liveSession = sessionsById[service.id]
+                        val isRunning = liveSession != null
+                        val isCurrent = service.id == activeServiceId
+                        QuickSwitcherSwipeRow(
+                            isRunning = isRunning,
+                            remainsAfterClose = true,
+                            onClose = { onCloseSession(service.id) },
+                        ) {
+                            QuickSwitcherItemContent(
+                                iconId = service.icon,
+                                name = service.name,
+                                subtitle = liveSession?.pageTitle?.takeIf {
+                                    it.isNotBlank() && !it.equals(service.name, ignoreCase = true)
+                                },
+                                isCurrent = isCurrent,
+                                isRunning = isRunning,
+                                isOnline = service.status.online,
+                                onClick = {
+                                    if (isRunning) onSelectSession(service.id)
+                                    else onSelectPinned(service)
+                                },
+                            )
+                        }
+                        if (idx < pinnedServices.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 58.dp),
+                                thickness = 0.5.dp,
+                                color = colors.divider,
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onBackHome)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Home,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = strings.webQuickSwitcherBackHome,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickSwitcherSwipeRow(
+    isRunning: Boolean,
+    remainsAfterClose: Boolean,
+    onClose: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val strings = LocalPortalStrings.current
+    val haptic = LocalHapticFeedback.current
+    val currentIsRunning by rememberUpdatedState(isRunning)
+    val currentRemains by rememberUpdatedState(remainsAfterClose)
+    val currentOnClose by rememberUpdatedState(onClose)
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart && currentIsRunning) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                currentOnClose()
+                // Snap cleanly back when the pinned item stays in the dropdown; dismiss smoothly when removed
+                !currentRemains
+            } else {
+                false
+            }
+        },
+    )
+
+    // Guarantee smooth settle back to 0px when a pinned row transitions running -> stopped on the same frame
+    LaunchedEffect(isRunning, remainsAfterClose) {
+        if (!isRunning && remainsAfterClose && dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+            dismissState.reset()
+        }
+    }
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = isRunning,
+        gesturesEnabled = isRunning,
+        backgroundContent = {
+            val revealing = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            val bgColor by animateColorAsState(
+                targetValue = when {
+                    !revealing -> Color.Transparent
+                    dismissState.targetValue == SwipeToDismissBoxValue.EndToStart -> Color(0xFFFA5151)
+                    else -> Color(0xFFFA5151).copy(alpha = 0.85f)
+                },
+                label = "switcherSwipeCloseBg",
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(bgColor)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (revealing) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = strings.swipeCloseAction,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = strings.swipeCloseAction,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun QuickSwitcherItemContent(
+    iconId: String,
+    name: String,
+    subtitle: String?,
+    isCurrent: Boolean,
+    isRunning: Boolean,
+    isOnline: Boolean,
+    onClick: () -> Unit,
+) {
+    val strings = LocalPortalStrings.current
+    val colors = PortalTheme.colors
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isCurrent) colors.accentSoft else colors.surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ServiceIconTile(iconId = iconId, size = 32.dp, cornerRadius = 8.dp)
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (isCurrent) colors.accent else colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        when {
+            isCurrent -> {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            isRunning -> {
+                PillTag(
+                    text = strings.badgeLive,
+                    containerColor = colors.onlineGreenSoft,
+                    contentColor = colors.onlineGreen,
+                )
+            }
+            else -> {
+                StatusDot(online = isOnline, size = 6.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenFloatingPill(
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    menuExpanded: Boolean,
+    landscapeLocked: Boolean,
+    onToggleMenu: () -> Unit,
+    onDismissMenu: () -> Unit,
+    onOpenQuickSwitcher: () -> Unit,
+    onReload: () -> Unit,
+    onToggleLandscape: () -> Unit,
+    onExitFullscreen: () -> Unit,
+    onBackHome: () -> Unit,
+) {
+    val strings = LocalPortalStrings.current
+    val colors = PortalTheme.colors
+    val density = LocalDensity.current
+    val pillWidthPx = with(density) { 46.dp.toPx() }
+    val pillHeightPx = with(density) { 46.dp.toPx() }
+    val marginPx = with(density) { 12.dp.toPx() }
+
+    val maxOffsetX = (containerWidthPx - pillWidthPx - marginPx).coerceAtLeast(marginPx)
+    val maxOffsetY = (containerHeightPx - pillHeightPx - marginPx).coerceAtLeast(marginPx)
+
+    var offsetX by remember { mutableFloatStateOf(-1f) }
+    var offsetY by remember { mutableFloatStateOf(-1f) }
+    var dockedRight by remember { mutableStateOf(true) }
+
+    // Keep docked smoothly to left/right edge on initial layout and orientation changes
+    LaunchedEffect(containerWidthPx, containerHeightPx) {
+        if (containerWidthPx > 0f && containerHeightPx > 0f) {
+            offsetX = if (dockedRight) maxOffsetX else marginPx
+            offsetY = if (offsetY < 0f) {
+                (containerHeightPx * 0.16f).coerceIn(marginPx, maxOffsetY)
+            } else {
+                offsetY.coerceIn(marginPx, maxOffsetY)
+            }
+        }
+    }
+
+    val clampedX = (if (offsetX < 0f) maxOffsetX else offsetX).coerceIn(marginPx, maxOffsetX)
+    val clampedY = (if (offsetY < 0f) (containerHeightPx * 0.16f) else offsetY).coerceIn(marginPx, maxOffsetY)
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
+            .pointerInput(containerWidthPx, containerHeightPx) {
+                detectDragGestures(
+                    onDragEnd = {
+                        // Snap smoothly to nearest horizontal edge
+                        dockedRight = offsetX + pillWidthPx / 2f >= containerWidthPx / 2f
+                        offsetX = if (dockedRight) maxOffsetX else marginPx
+                    },
+                ) { change, dragAmount ->
+                    change.consume()
+                    offsetX = (offsetX + dragAmount.x).coerceIn(marginPx, maxOffsetX)
+                    offsetY = (offsetY + dragAmount.y).coerceIn(marginPx, maxOffsetY)
+                }
+            },
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = Color(0x9E18181B),
+            contentColor = Color.White,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onToggleMenu),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.FullscreenExit,
+                    contentDescription = strings.webFloatingExitFs,
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = onDismissMenu,
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(10.dp),
+        ) {
+            DropdownMenuItem(
+                text = { Text(strings.webFloatingExitFs, color = colors.textPrimary) },
+                leadingIcon = {
+                    Icon(Icons.Rounded.FullscreenExit, null, tint = colors.accent, modifier = Modifier.size(19.dp))
+                },
+                onClick = onExitFullscreen,
+            )
+            DropdownMenuItem(
+                text = { Text(strings.webFloatingSwitch, color = colors.textPrimary) },
+                leadingIcon = {
+                    Icon(Icons.Rounded.SwapHoriz, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                },
+                onClick = onOpenQuickSwitcher,
+            )
+            DropdownMenuItem(
+                text = { Text(strings.webMenuReload, color = colors.textPrimary) },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Refresh, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                },
+                onClick = onReload,
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (landscapeLocked) strings.webMenuUnlockOrientation else strings.webMenuLandscape,
+                        color = colors.textPrimary,
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Rounded.ScreenRotation, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                },
+                onClick = onToggleLandscape,
+            )
+            HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+            DropdownMenuItem(
+                text = { Text(strings.webQuickSwitcherBackHome, color = colors.textSecondary) },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Home, null, tint = colors.textSecondary, modifier = Modifier.size(19.dp))
+                },
+                onClick = onBackHome,
+            )
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Kata Portal</string>
+    <string name="keep_alive_channel_name">后台保活会话</string>
+    <string name="keep_alive_channel_desc">显示正在后台保活的 WebView 服务会话，保持终端与监控面板连接不断开。</string>
+    <string name="keep_alive_notif_title">Kata Portal</string>
+    <string name="keep_alive_notif_text">正在后台保持 %1$d 个服务会话运行</string>
+</resources>
