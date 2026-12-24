@@ -84,8 +84,21 @@ systemctl --user enable --now pc-portal.service
 
 [`android/`](android) 目录包含原生 Android 伴侣客户端（包名 `io.katastack.portal`，`minSdk 26` / `targetSdk 35` / `compileSdk 36`），基于 Kotlin、Jetpack Compose、Material 3、OkHttp、DataStore、CameraX 与 ZXing 构建，**完全零 Google Play Services（GMS）依赖**，可直接运行于各类国产 Android ROM。
 
+<table>
+  <tr>
+    <th width="33.3%">终端</th>
+    <th width="33.3%">发现</th>
+    <th width="33.3%">我</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/android-terminals-zh.png" alt="Android 终端页预览（中文深色模式）" height="420"></td>
+    <td align="center"><img src="docs/assets/android-discover-zh.png" alt="Android 发现页预览（中文深色模式）" height="420"></td>
+    <td align="center"><img src="docs/assets/android-me-zh.png" alt="Android 设置页预览（中文深色模式）" height="420"></td>
+  </tr>
+</table>
+
 - **类微信 3 标签结构**：包含「终端」（置顶与分组服务列表、运行中徽章与线路切换）、「发现」（主机遥测与端口扫描）与「我」（多线路管理、主题/语言、WebView 保活与全屏偏好、受信任证书及应用更新）。
-- **多 WebView 会话池、左滑关闭与后台自动暂停**：在 LRU 池中保留已打开页面的状态与 Cookie；支持在「终端」列表与页内顶栏「快速切换器」中左滑关闭单个运行中会话、开启默认全屏模式，并**默认开启「后台标签自动暂停」**以省电省流（需要后台持续流式刷新时可随时关闭）。
+- **多 WebView 会话池、左滑关闭、挖孔全屏适配与后台自动暂停**：在 LRU 池中保留已打开页面的状态与 Cookie；支持在「终端」列表与页内顶栏「快速切换器」中左滑关闭单个运行中会话、开启默认全屏模式并适配挖孔屏（竖屏全屏下保留状态栏可见并自动采样融合当前网页顶部边缘背景色），并**默认开启「后台标签自动暂停」**以省电省流（需要后台持续流式刷新时可随时关闭）。
 - **多线路并发优选与离线扫码配对**：扫描门户网络面板中的配对二维码（或导入 `kataportal://pair?...` 链接）自动导入全部入口，并发探测并按 `EasyTier > ZeroTier > Tailscale > 局域网 > 自定义` 优先级自动切换最优线路。
 - **内置 GitHub Releases 自动更新与 APK 安装器**：默认每天启动时静默检查 GitHub Releases（亦可在「我 → 关于与更新」手动检查），下载前校验 `SHA256SUMS.txt`，支持自定义下载镜像前缀（如 `https://gh-proxy.com/`），并通过 `FileProvider` 直接拉起系统安装界面。
 

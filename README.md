@@ -84,8 +84,21 @@ systemctl --user enable --now pc-portal.service
 
 The [`android/`](android) directory contains the native Android client (`io.katastack.portal`, `minSdk 26`, `targetSdk 35`, `compileSdk 36`) built with Kotlin, Jetpack Compose, Material 3, OkHttp, DataStore, CameraX, and ZXing—with **zero Google Play Services (GMS)** dependencies for full compatibility across domestic Android ROMs.
 
+<table>
+  <tr>
+    <th width="33.3%">Terminals</th>
+    <th width="33.3%">Discover</th>
+    <th width="33.3%">Me</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/android-terminals-en.png" alt="Android Terminals tab (English, dark mode)" height="420"></td>
+    <td align="center"><img src="docs/assets/android-discover-en.png" alt="Android Discover tab (English, dark mode)" height="420"></td>
+    <td align="center"><img src="docs/assets/android-me-en.png" alt="Android Me tab (English, dark mode)" height="420"></td>
+  </tr>
+</table>
+
 - **WeChat-style 3-tab navigation**: `Terminals` (pinned + grouped service list, live session badges, and route switcher), `Discover` (host telemetry & port scanner), and `Me` (routes, theme, language, WebView pool/fullscreen preferences, trusted certs, and app updates).
-- **Multi-WebView pool with swipe-left close & auto-pause**: Keeps open pages, scroll position, and cookies ready in an LRU pool with swipe-left-to-close in both the `Terminals` list and the in-service topbar Quick Switcher, an optional default-fullscreen mode, and **default-ON background WebView auto-pause** to save battery & traffic (toggleable OFF when uninterrupted background streams are desired).
+- **Multi-WebView pool with swipe-left close, cutout-aware fullscreen & auto-pause**: Keeps open pages, scroll position, and cookies ready in an LRU pool with swipe-left-to-close in both the `Terminals` list and the in-service topbar Quick Switcher, an optional default-fullscreen mode with punch-hole cutout adaptation (keeps the status bar visible in portrait fullscreen while blending seamlessly into the live web page's top edge color), and **default-ON background WebView auto-pause** to save battery & traffic (toggleable OFF when uninterrupted background streams are desired).
 - **Multi-route auto-selection & offline QR pairing**: Scans the QR code from Kata Portal's Network & Mobile Access sheet (or imports a `kataportal://pair?...` link), then probes all candidate routes concurrently with priority tie-breaking (`EasyTier > ZeroTier > Tailscale > LAN > Custom`).
 - **Built-in GitHub Releases auto-update**: Silently checks GitHub Releases once daily (plus manual check in `Me -> About & Updates`), verifies `SHA256SUMS.txt`, supports an optional download mirror prefix (e.g. `https://gh-proxy.com/`), and launches the system APK installer via `FileProvider`.
 
