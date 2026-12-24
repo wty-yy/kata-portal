@@ -17,6 +17,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,10 +62,10 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.DropdownMenu
@@ -80,6 +82,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -99,6 +102,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -176,7 +180,6 @@ fun ServiceWebViewScreen(
 
     var quickSwitcherExpanded by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
-    var floatingMenuExpanded by remember { mutableStateOf(false) }
     var showPrefsSheet by remember { mutableStateOf(false) }
 
     // Close overlays whenever leaving WebView screen
@@ -184,7 +187,6 @@ fun ServiceWebViewScreen(
         if (!visible) {
             quickSwitcherExpanded = false
             overflowExpanded = false
-            floatingMenuExpanded = false
             showPrefsSheet = false
         }
     }
@@ -267,12 +269,11 @@ fun ServiceWebViewScreen(
         }
     }
 
-    // Smart BackHandler: dropdown -> floating menu -> webView.goBack() -> return to Home keeping alive
+    // Smart BackHandler: prefs sheet -> dropdown -> webView.goBack() -> return to Home keeping alive
     BackHandler(enabled = visible) {
         when {
             showPrefsSheet -> showPrefsSheet = false
             quickSwitcherExpanded -> quickSwitcherExpanded = false
-            floatingMenuExpanded -> floatingMenuExpanded = false
             else -> onSmartBack()
         }
     }
@@ -633,6 +634,8 @@ fun ServiceWebViewScreen(
                         activeServiceId = activeSession?.serviceId,
                         sessions = allSessions,
                         pinnedServices = pinnedServices,
+                        fullscreenMode = fullscreenMode,
+                        landscapeLocked = landscapeLocked,
                         onSelectSession = { serviceId ->
                             quickSwitcherExpanded = false
                             onSwitchToSession(serviceId)
@@ -652,38 +655,30 @@ fun ServiceWebViewScreen(
                             quickSwitcherExpanded = false
                             onBackToList()
                         },
-                    )
-                }
-
-                // Draggable semi-transparent floating pill in Fullscreen Immersive mode
-                if (visible && fullscreenMode) {
-                    FullscreenFloatingPill(
-                        containerWidthPx = containerWidthPx,
-                        containerHeightPx = containerHeightPx,
-                        menuExpanded = floatingMenuExpanded,
-                        landscapeLocked = landscapeLocked,
-                        onToggleMenu = { floatingMenuExpanded = !floatingMenuExpanded },
-                        onDismissMenu = { floatingMenuExpanded = false },
-                        onOpenQuickSwitcher = {
-                            floatingMenuExpanded = false
-                            quickSwitcherExpanded = true
-                        },
                         onReload = {
-                            floatingMenuExpanded = false
+                            quickSwitcherExpanded = false
                             onReload()
                         },
                         onToggleLandscape = {
-                            floatingMenuExpanded = false
+                            quickSwitcherExpanded = false
                             onToggleLandscape()
                         },
-                        onExitFullscreen = {
-                            floatingMenuExpanded = false
+                        onToggleFullscreen = {
+                            quickSwitcherExpanded = false
                             onToggleFullscreen()
                         },
-                        onBackHome = {
-                            floatingMenuExpanded = false
-                            onBackToList()
-                        },
+                    )
+                }
+
+                // Draggable semi-transparent 3-line floating button in Fullscreen Immersive mode.
+                // Stays mounted while fullscreen to remember dragged position, and smoothly hides
+                // while QuickSwitcherDropdown is expanded so it never overlaps switcher items.
+                if (visible && fullscreenMode) {
+                    FullscreenFloatingPill(
+                        pillVisible = !quickSwitcherExpanded,
+                        containerWidthPx = containerWidthPx,
+                        containerHeightPx = containerHeightPx,
+                        onClick = { quickSwitcherExpanded = !quickSwitcherExpanded },
                     )
                 }
             }
@@ -786,11 +781,16 @@ private fun QuickSwitcherDropdown(
     activeServiceId: String?,
     sessions: List<WebViewSessionInfo>,
     pinnedServices: List<PortalService>,
+    fullscreenMode: Boolean,
+    landscapeLocked: Boolean,
     onSelectSession: (String) -> Unit,
     onSelectPinned: (PortalService) -> Unit,
     onCloseSession: (String) -> Unit,
     onCloseAll: () -> Unit,
     onBackHome: () -> Unit,
+    onReload: () -> Unit,
+    onToggleLandscape: () -> Unit,
+    onToggleFullscreen: () -> Unit,
 ) {
     val strings = LocalPortalStrings.current
     val colors = PortalTheme.colors
@@ -806,113 +806,68 @@ private fun QuickSwitcherDropdown(
         shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 390.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            if (sessions.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${strings.webQuickSwitcherRunning} (${sessions.size})",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary,
-                        )
-                        Text(
-                            text = strings.quickSwitcherSwipeHint,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                            color = colors.textTertiary,
-                        )
-                    }
-                    TextButton(
-                        onClick = onCloseAll,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (sessions.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = strings.runningCloseAll,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.offlineRed,
-                        )
-                    }
-                }
-            }
-
-            // Non-pinned running sessions (disappear smoothly when swiped closed)
-            nonPinnedRunningSessions.forEachIndexed { idx, session ->
-                key("run_${session.serviceId}") {
-                    val isCurrent = session.serviceId == activeServiceId
-                    QuickSwitcherSwipeRow(
-                        isRunning = true,
-                        remainsAfterClose = false,
-                        onClose = { onCloseSession(session.serviceId) },
-                    ) {
-                        QuickSwitcherItemContent(
-                            iconId = session.icon,
-                            name = session.serviceName,
-                            subtitle = session.pageTitle.takeIf {
-                                it.isNotBlank() && !it.equals(session.serviceName, ignoreCase = true)
-                            },
-                            isCurrent = isCurrent,
-                            isRunning = true,
-                            isOnline = true,
-                            onClick = { onSelectSession(session.serviceId) },
-                        )
-                    }
-                    if (idx < nonPinnedRunningSessions.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 58.dp),
-                            thickness = 0.5.dp,
-                            color = colors.divider,
-                        )
-                    }
-                }
-            }
-
-            // Pinned services (stay listed in stable order; running ones snap cleanly back to stopped when swiped)
-            if (pinnedServices.isNotEmpty()) {
-                if (nonPinnedRunningSessions.isNotEmpty()) {
-                    HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
-                }
-                Text(
-                    text = strings.webQuickSwitcherPinned,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
-                )
-                pinnedServices.forEachIndexed { idx, service ->
-                    key("pin_${service.id}") {
-                        val liveSession = sessionsById[service.id]
-                        val isRunning = liveSession != null
-                        val isCurrent = service.id == activeServiceId
-                        QuickSwitcherSwipeRow(
-                            isRunning = isRunning,
-                            remainsAfterClose = true,
-                            onClose = { onCloseSession(service.id) },
-                        ) {
-                            QuickSwitcherItemContent(
-                                iconId = service.icon,
-                                name = service.name,
-                                subtitle = liveSession?.pageTitle?.takeIf {
-                                    it.isNotBlank() && !it.equals(service.name, ignoreCase = true)
-                                },
-                                isCurrent = isCurrent,
-                                isRunning = isRunning,
-                                isOnline = service.status.online,
-                                onClick = {
-                                    if (isRunning) onSelectSession(service.id)
-                                    else onSelectPinned(service)
-                                },
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${strings.webQuickSwitcherRunning} (${sessions.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary,
+                            )
+                            Text(
+                                text = strings.quickSwitcherSwipeHint,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = colors.textTertiary,
                             )
                         }
-                        if (idx < pinnedServices.lastIndex) {
+                        TextButton(
+                            onClick = onCloseAll,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = strings.runningCloseAll,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.offlineRed,
+                            )
+                        }
+                    }
+                }
+
+                // Non-pinned running sessions (disappear smoothly when swiped closed)
+                nonPinnedRunningSessions.forEachIndexed { idx, session ->
+                    key("run_${session.serviceId}") {
+                        val isCurrent = session.serviceId == activeServiceId
+                        QuickSwitcherSwipeRow(
+                            isRunning = true,
+                            remainsAfterClose = false,
+                            onClose = { onCloseSession(session.serviceId) },
+                        ) {
+                            QuickSwitcherItemContent(
+                                iconId = session.icon,
+                                name = session.serviceName,
+                                subtitle = session.pageTitle.takeIf {
+                                    it.isNotBlank() && !it.equals(session.serviceName, ignoreCase = true)
+                                },
+                                isCurrent = isCurrent,
+                                isRunning = true,
+                                isOnline = true,
+                                onClick = { onSelectSession(session.serviceId) },
+                            )
+                        }
+                        if (idx < nonPinnedRunningSessions.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 58.dp),
                                 thickness = 0.5.dp,
@@ -921,31 +876,147 @@ private fun QuickSwitcherDropdown(
                         }
                     }
                 }
+
+                // Pinned services (stay listed in stable order; running ones snap cleanly back to stopped when swiped)
+                if (pinnedServices.isNotEmpty()) {
+                    if (nonPinnedRunningSessions.isNotEmpty()) {
+                        HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                    }
+                    Text(
+                        text = strings.webQuickSwitcherPinned,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                    pinnedServices.forEachIndexed { idx, service ->
+                        key("pin_${service.id}") {
+                            val liveSession = sessionsById[service.id]
+                            val isRunning = liveSession != null
+                            val isCurrent = service.id == activeServiceId
+                            QuickSwitcherSwipeRow(
+                                isRunning = isRunning,
+                                remainsAfterClose = true,
+                                onClose = { onCloseSession(service.id) },
+                            ) {
+                                QuickSwitcherItemContent(
+                                    iconId = service.icon,
+                                    name = service.name,
+                                    subtitle = liveSession?.pageTitle?.takeIf {
+                                        it.isNotBlank() && !it.equals(service.name, ignoreCase = true)
+                                    },
+                                    isCurrent = isCurrent,
+                                    isRunning = isRunning,
+                                    isOnline = service.status.online,
+                                    onClick = {
+                                        if (isRunning) onSelectSession(service.id)
+                                        else onSelectPinned(service)
+                                    },
+                                )
+                            }
+                            if (idx < pinnedServices.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 58.dp),
+                                    thickness = 0.5.dp,
+                                    color = colors.divider,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
+            // Pinned 4-button action toolbar (always visible without scrolling)
             HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onBackHome)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .background(colors.bar.copy(alpha = 0.55f))
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Home,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(17.dp),
+                QuickSwitcherActionItem(
+                    icon = Icons.Rounded.Home,
+                    label = strings.webToolbarHome,
+                    highlighted = false,
+                    onClick = onBackHome,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = strings.webQuickSwitcherBackHome,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.textPrimary,
+                VerticalDivider(
+                    modifier = Modifier.height(26.dp),
+                    thickness = 0.5.dp,
+                    color = colors.divider,
+                )
+                QuickSwitcherActionItem(
+                    icon = Icons.Rounded.Refresh,
+                    label = strings.webToolbarReload,
+                    highlighted = false,
+                    onClick = onReload,
+                    modifier = Modifier.weight(1f),
+                )
+                VerticalDivider(
+                    modifier = Modifier.height(26.dp),
+                    thickness = 0.5.dp,
+                    color = colors.divider,
+                )
+                QuickSwitcherActionItem(
+                    icon = Icons.Rounded.ScreenRotation,
+                    label = if (landscapeLocked) strings.webToolbarUnlockLandscape else strings.webToolbarLandscape,
+                    highlighted = landscapeLocked,
+                    onClick = onToggleLandscape,
+                    modifier = Modifier.weight(1f),
+                )
+                VerticalDivider(
+                    modifier = Modifier.height(26.dp),
+                    thickness = 0.5.dp,
+                    color = colors.divider,
+                )
+                QuickSwitcherActionItem(
+                    icon = if (fullscreenMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                    label = if (fullscreenMode) strings.webToolbarExitFullscreen else strings.webToolbarFullscreen,
+                    highlighted = fullscreenMode,
+                    onClick = onToggleFullscreen,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun QuickSwitcherActionItem(
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PortalTheme.colors
+    val contentColor = if (highlighted) colors.accent else colors.textPrimary
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(19.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1098,20 +1169,12 @@ private fun QuickSwitcherItemContent(
 
 @Composable
 private fun FullscreenFloatingPill(
+    pillVisible: Boolean,
     containerWidthPx: Float,
     containerHeightPx: Float,
-    menuExpanded: Boolean,
-    landscapeLocked: Boolean,
-    onToggleMenu: () -> Unit,
-    onDismissMenu: () -> Unit,
-    onOpenQuickSwitcher: () -> Unit,
-    onReload: () -> Unit,
-    onToggleLandscape: () -> Unit,
-    onExitFullscreen: () -> Unit,
-    onBackHome: () -> Unit,
+    onClick: () -> Unit,
 ) {
     val strings = LocalPortalStrings.current
-    val colors = PortalTheme.colors
     val density = LocalDensity.current
     val pillSize = 40.dp
     val pillSizePx = with(density) { pillSize.toPx() }
@@ -1156,98 +1219,55 @@ private fun FullscreenFloatingPill(
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(animatedX.roundToInt(), clampedY.roundToInt()) }
-            .pointerInput(containerWidthPx, containerHeightPx) {
-                detectDragGestures(
-                    onDragStart = {
-                        isDragging = true
-                        animateSnap = false
-                    },
-                    onDragEnd = {
-                        isDragging = false
-                        animateSnap = true
-                        dockedRight = offsetX + pillSizePx / 2f >= containerWidthPx / 2f
-                        offsetX = if (dockedRight) maxOffsetX else marginPx
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        animateSnap = true
-                        dockedRight = offsetX + pillSizePx / 2f >= containerWidthPx / 2f
-                        offsetX = if (dockedRight) maxOffsetX else marginPx
-                    },
-                ) { change, dragAmount ->
-                    change.consume()
-                    val baseX = if (offsetX < 0f) maxOffsetX else offsetX
-                    val baseY = if (offsetY < 0f) (containerHeightPx * 0.16f) else offsetY
-                    offsetX = (baseX + dragAmount.x).coerceIn(marginPx, maxOffsetX)
-                    offsetY = (baseY + dragAmount.y).coerceIn(marginPx, maxOffsetY)
-                }
-            },
+            .offset { IntOffset(animatedX.roundToInt(), clampedY.roundToInt()) },
     ) {
-        Box(
-            modifier = Modifier
-                .size(pillSize)
-                .clip(CircleShape)
-                .background(Color(0xB818181B))
-                .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                .clickable(onClick = onToggleMenu),
-            contentAlignment = Alignment.Center,
+        androidx.compose.animation.AnimatedVisibility(
+            visible = pillVisible,
+            enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.85f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.85f),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.FullscreenExit,
-                contentDescription = strings.webFloatingExitFs,
-                tint = Color.White.copy(alpha = 0.94f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = onDismissMenu,
-            containerColor = colors.surface,
-            shape = RoundedCornerShape(10.dp),
-        ) {
-            DropdownMenuItem(
-                text = { Text(strings.webFloatingExitFs, color = colors.textPrimary) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.FullscreenExit, null, tint = colors.accent, modifier = Modifier.size(19.dp))
-                },
-                onClick = onExitFullscreen,
-            )
-            DropdownMenuItem(
-                text = { Text(strings.webFloatingSwitch, color = colors.textPrimary) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.SwapHoriz, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
-                },
-                onClick = onOpenQuickSwitcher,
-            )
-            DropdownMenuItem(
-                text = { Text(strings.webMenuReload, color = colors.textPrimary) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Refresh, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
-                },
-                onClick = onReload,
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        if (landscapeLocked) strings.webMenuUnlockOrientation else strings.webMenuLandscape,
-                        color = colors.textPrimary,
-                    )
-                },
-                leadingIcon = {
-                    Icon(Icons.Rounded.ScreenRotation, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
-                },
-                onClick = onToggleLandscape,
-            )
-            HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
-            DropdownMenuItem(
-                text = { Text(strings.webQuickSwitcherBackHome, color = colors.textPrimary) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Home, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
-                },
-                onClick = onBackHome,
-            )
+            Box(
+                modifier = Modifier
+                    .size(pillSize)
+                    .pointerInput(containerWidthPx, containerHeightPx) {
+                        detectDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                                animateSnap = false
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                animateSnap = true
+                                dockedRight = offsetX + pillSizePx / 2f >= containerWidthPx / 2f
+                                offsetX = if (dockedRight) maxOffsetX else marginPx
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                animateSnap = true
+                                dockedRight = offsetX + pillSizePx / 2f >= containerWidthPx / 2f
+                                offsetX = if (dockedRight) maxOffsetX else marginPx
+                            },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            val baseX = if (offsetX < 0f) maxOffsetX else offsetX
+                            val baseY = if (offsetY < 0f) (containerHeightPx * 0.16f) else offsetY
+                            offsetX = (baseX + dragAmount.x).coerceIn(marginPx, maxOffsetX)
+                            offsetY = (baseY + dragAmount.y).coerceIn(marginPx, maxOffsetY)
+                        }
+                    }
+                    .clip(CircleShape)
+                    .background(Color(0xB818181B))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                    .clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Menu,
+                    contentDescription = strings.webFloatingMenuDesc,
+                    tint = Color.White.copy(alpha = 0.94f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
