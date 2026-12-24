@@ -8,13 +8,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -860,14 +864,14 @@ private fun QuickSwitcherDropdown(
                 Icon(
                     imageVector = Icons.Rounded.Home,
                     contentDescription = null,
-                    tint = colors.textSecondary,
+                    tint = colors.textPrimary,
                     modifier = Modifier.size(17.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = strings.webQuickSwitcherBackHome,
                     style = MaterialTheme.typography.labelLarge,
-                    color = colors.textSecondary,
+                    color = colors.textPrimary,
                 )
             }
         }
@@ -1038,20 +1042,23 @@ private fun FullscreenFloatingPill(
     val strings = LocalPortalStrings.current
     val colors = PortalTheme.colors
     val density = LocalDensity.current
-    val pillWidthPx = with(density) { 46.dp.toPx() }
-    val pillHeightPx = with(density) { 46.dp.toPx() }
+    val pillSize = 40.dp
+    val pillSizePx = with(density) { pillSize.toPx() }
     val marginPx = with(density) { 12.dp.toPx() }
 
-    val maxOffsetX = (containerWidthPx - pillWidthPx - marginPx).coerceAtLeast(marginPx)
-    val maxOffsetY = (containerHeightPx - pillHeightPx - marginPx).coerceAtLeast(marginPx)
+    val maxOffsetX = (containerWidthPx - pillSizePx - marginPx).coerceAtLeast(marginPx)
+    val maxOffsetY = (containerHeightPx - pillSizePx - marginPx).coerceAtLeast(marginPx)
 
     var offsetX by remember { mutableFloatStateOf(-1f) }
     var offsetY by remember { mutableFloatStateOf(-1f) }
     var dockedRight by remember { mutableStateOf(true) }
+    var isDragging by remember { mutableStateOf(false) }
+    var animateSnap by remember { mutableStateOf(false) }
 
     // Keep docked smoothly to left/right edge on initial layout and orientation changes
     LaunchedEffect(containerWidthPx, containerHeightPx) {
         if (containerWidthPx > 0f && containerHeightPx > 0f) {
+            animateSnap = false
             offsetX = if (dockedRight) maxOffsetX else marginPx
             offsetY = if (offsetY < 0f) {
                 (containerHeightPx * 0.16f).coerceIn(marginPx, maxOffsetY)
@@ -1061,44 +1068,66 @@ private fun FullscreenFloatingPill(
         }
     }
 
-    val clampedX = (if (offsetX < 0f) maxOffsetX else offsetX).coerceIn(marginPx, maxOffsetX)
+    val targetX = (if (offsetX < 0f) maxOffsetX else offsetX).coerceIn(marginPx, maxOffsetX)
+    val animatedX by animateFloatAsState(
+        targetValue = targetX,
+        animationSpec = if (isDragging || !animateSnap) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        },
+        label = "floatingPillEdgeSnap",
+    )
     val clampedY = (if (offsetY < 0f) (containerHeightPx * 0.16f) else offsetY).coerceIn(marginPx, maxOffsetY)
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
+            .offset { IntOffset(animatedX.roundToInt(), clampedY.roundToInt()) }
             .pointerInput(containerWidthPx, containerHeightPx) {
                 detectDragGestures(
+                    onDragStart = {
+                        isDragging = true
+                        animateSnap = false
+                    },
                     onDragEnd = {
-                        // Snap smoothly to nearest horizontal edge
-                        dockedRight = offsetX + pillWidthPx / 2f >= containerWidthPx / 2f
+                        isDragging = false
+                        animateSnap = true
+                        dockedRight = offsetX + pillSizePx / 2f >= containerWidthPx / 2f
+                        offsetX = if (dockedRight) maxOffsetX else marginPx
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        animateSnap = true
+                        dockedRight = offsetX + pillSizePx / 2f >= containerWidthPx / 2f
                         offsetX = if (dockedRight) maxOffsetX else marginPx
                     },
                 ) { change, dragAmount ->
                     change.consume()
-                    offsetX = (offsetX + dragAmount.x).coerceIn(marginPx, maxOffsetX)
-                    offsetY = (offsetY + dragAmount.y).coerceIn(marginPx, maxOffsetY)
+                    val baseX = if (offsetX < 0f) maxOffsetX else offsetX
+                    val baseY = if (offsetY < 0f) (containerHeightPx * 0.16f) else offsetY
+                    offsetX = (baseX + dragAmount.x).coerceIn(marginPx, maxOffsetX)
+                    offsetY = (baseY + dragAmount.y).coerceIn(marginPx, maxOffsetY)
                 }
             },
     ) {
-        Surface(
-            shape = CircleShape,
-            color = Color(0x9E18181B),
-            contentColor = Color.White,
-            shadowElevation = 6.dp,
+        Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(pillSize)
                 .clip(CircleShape)
+                .background(Color(0xB818181B))
+                .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                 .clickable(onClick = onToggleMenu),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.FullscreenExit,
-                    contentDescription = strings.webFloatingExitFs,
-                    tint = Color.White.copy(alpha = 0.92f),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.FullscreenExit,
+                contentDescription = strings.webFloatingExitFs,
+                tint = Color.White.copy(alpha = 0.94f),
+                modifier = Modifier.size(20.dp),
+            )
         }
 
         DropdownMenu(
@@ -1142,9 +1171,9 @@ private fun FullscreenFloatingPill(
             )
             HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
             DropdownMenuItem(
-                text = { Text(strings.webQuickSwitcherBackHome, color = colors.textSecondary) },
+                text = { Text(strings.webQuickSwitcherBackHome, color = colors.textPrimary) },
                 leadingIcon = {
-                    Icon(Icons.Rounded.Home, null, tint = colors.textSecondary, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.Home, null, tint = colors.textPrimary, modifier = Modifier.size(19.dp))
                 },
                 onClick = onBackHome,
             )
