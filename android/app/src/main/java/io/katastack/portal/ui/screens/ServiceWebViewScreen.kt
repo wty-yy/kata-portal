@@ -1,6 +1,7 @@
 package io.katastack.portal.ui.screens
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -29,6 +30,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,8 +42,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +85,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -90,8 +98,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -101,6 +111,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -149,6 +160,19 @@ fun ServiceWebViewScreen(
     val strings = LocalPortalStrings.current
     val colors = PortalTheme.colors
     val view = LocalView.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    val targetEdgeColor = if (fullscreenMode) {
+        activeSession?.pageBackgroundColor?.let { Color(it) } ?: colors.surface
+    } else {
+        colors.surface
+    }
+    val animatedEdgeColor by animateColorAsState(
+        targetValue = targetEdgeColor,
+        animationSpec = tween(durationMillis = 220),
+        label = "fullscreenEdgeColor",
+    )
+    val useLightStatusBarIcons = ColorUtils.calculateLuminance(targetEdgeColor.toArgb()) > 0.5
 
     var quickSwitcherExpanded by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -165,15 +189,24 @@ fun ServiceWebViewScreen(
         }
     }
 
-    // Immersive Fullscreen system bar control via WindowInsetsControllerCompat
-    DisposableEffect(visible, fullscreenMode) {
+    // Fullscreen system bar visibility (keyed strictly on visibility/mode/orientation so page color
+    // updates never dispose and bounce navigation/system bars):
+    // - Portrait fullscreen: keep system status bar visible (blended into animatedEdgeColor around camera hole),
+    //   hide only navigationBars() transiently.
+    // - Landscape fullscreen: hide full systemBars() transiently so horizontal/vertical space isn't wasted.
+    DisposableEffect(visible, fullscreenMode, isLandscape) {
         val activity = view.context.findActivity()
         if (activity != null) {
             val controller = WindowCompat.getInsetsController(activity.window, view)
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (visible && fullscreenMode) {
-                controller.hide(WindowInsetsCompat.Type.systemBars())
+                if (isLandscape) {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                    controller.hide(WindowInsetsCompat.Type.navigationBars())
+                }
             } else {
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
@@ -183,6 +216,37 @@ fun ServiceWebViewScreen(
             if (act != null) {
                 WindowCompat.getInsetsController(act.window, view)
                     .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    // Adaptive status bar icon contrast (independent of bar show/hide)
+    DisposableEffect(visible, fullscreenMode, useLightStatusBarIcons, colors.isDark) {
+        val activity = view.context.findActivity()
+        if (activity != null) {
+            val controller = WindowCompat.getInsetsController(activity.window, view)
+            controller.isAppearanceLightStatusBars = if (visible && fullscreenMode) {
+                useLightStatusBarIcons
+            } else {
+                !colors.isDark
+            }
+        }
+        onDispose {
+            val act = view.context.findActivity()
+            if (act != null) {
+                WindowCompat.getInsetsController(act.window, view)
+                    .isAppearanceLightStatusBars = !colors.isDark
+            }
+        }
+    }
+
+    // Ensure parent KataPortalTheme's SideEffect never overwrites adaptive web-page status bar icon contrast
+    if (!view.isInEditMode && visible && fullscreenMode) {
+        SideEffect {
+            val activity = view.context.findActivity()
+            if (activity != null) {
+                WindowCompat.getInsetsController(activity.window, view)
+                    .isAppearanceLightStatusBars = useLightStatusBarIcons
             }
         }
     }
@@ -232,12 +296,19 @@ fun ServiceWebViewScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surface)
+            .background(if (fullscreenMode) animatedEdgeColor else colors.surface)
             .then(
-                if (fullscreenMode) Modifier.imePadding()
-                else Modifier
-                    .navigationBarsPadding()
-                    .imePadding(),
+                when {
+                    fullscreenMode && isLandscape -> Modifier
+                        .displayCutoutPadding()
+                        .imePadding()
+                    fullscreenMode -> Modifier
+                        .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                        .imePadding()
+                    else -> Modifier
+                        .navigationBarsPadding()
+                        .imePadding()
+                },
             ),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

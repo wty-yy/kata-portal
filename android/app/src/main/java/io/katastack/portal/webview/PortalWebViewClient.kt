@@ -24,6 +24,7 @@ class PortalWebViewClient(
         canGoBack: Boolean,
         canGoForward: Boolean,
     ) -> Unit,
+    private val onPageFinishedHook: ((WebView) -> Unit)? = null,
     private val externalIntentHandlerProvider: () -> ((Intent) -> Boolean)? = { null },
 ) : WebViewClient() {
 
@@ -100,6 +101,9 @@ class PortalWebViewClient(
             view?.canGoBack() == true,
             view?.canGoForward() == true,
         )
+        if (view != null && url != "about:blank") {
+            onPageFinishedHook?.invoke(view)
+        }
     }
 
     override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {

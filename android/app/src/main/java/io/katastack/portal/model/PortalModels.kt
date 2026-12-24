@@ -291,6 +291,7 @@ data class WebViewSessionInfo(
     val lastUsedAt: Long = System.currentTimeMillis(),
     val isPinned: Boolean = false,
     val isCustomUrl: Boolean = false,
+    val pageBackgroundColor: Int? = null,
 )
 
 data class SslPromptRequest(

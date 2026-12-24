@@ -30,5 +30,10 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 
+# WebView JavascriptInterface bridge
+-keepclassmembers class io.katastack.portal.webview.KataPortalChromeBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
 # ZXing
 -dontwarn com.google.zxing.**

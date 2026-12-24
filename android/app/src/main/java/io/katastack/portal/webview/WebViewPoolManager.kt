@@ -537,6 +537,15 @@ class WebViewPoolManager(
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(this, true)
 
+            addJavascriptInterface(
+                KataPortalChromeBridge { argb ->
+                    updateEntry(serviceId) { info ->
+                        if (info.pageBackgroundColor == argb) info else info.copy(pageBackgroundColor = argb)
+                    }
+                },
+                KataPortalChromeBridge.JS_INTERFACE_NAME,
+            )
+
             webViewClient = PortalWebViewClient(
                 serviceId = serviceId,
                 context = appContext,
@@ -553,6 +562,9 @@ class WebViewPoolManager(
                             canGoForward = canGoForward,
                         )
                     }
+                },
+                onPageFinishedHook = { finishedView ->
+                    injectEdgeColorSampler(serviceId, finishedView)
                 },
                 externalIntentHandlerProvider = { externalIntentHandler },
             )
@@ -678,6 +690,19 @@ class WebViewPoolManager(
         }
     }
 
+    private fun injectEdgeColorSampler(serviceId: String, webView: WebView) {
+        runCatching { webView.evaluateJavascript(EdgeColorSamplerJs.SCRIPT, null) }
+        // Re-sample shortly after onPageFinished to catch SPA hydration (React/Vue/xterm mounts)
+        webView.postDelayed(
+            {
+                if (pool[serviceId]?.webView === webView) {
+                    runCatching { webView.evaluateJavascript(EdgeColorSamplerJs.SCRIPT, null) }
+                }
+            },
+            350L,
+        )
+    }
+
     private fun destroyEntry(entry: PooledEntry) {
         val webView = entry.webView
         // Never leave process-global WebView timers paused if destroying the last pooled WebView
@@ -688,6 +713,7 @@ class WebViewPoolManager(
         (webView.parent as? ViewGroup)?.removeView(webView)
         entry.contextWrapper.baseContext = appContext
         runCatching {
+            webView.removeJavascriptInterface(KataPortalChromeBridge.JS_INTERFACE_NAME)
             webView.stopLoading()
             webView.webChromeClient = null
             webView.webViewClient = android.webkit.WebViewClient()
