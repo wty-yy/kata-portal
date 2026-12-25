@@ -111,6 +111,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -141,7 +142,7 @@ fun ServiceWebViewScreen(
     activeSession: WebViewSessionInfo?,
     activeRoute: PortalRoute?,
     allSessions: List<WebViewSessionInfo>,
-    pinnedServices: List<PortalService>,
+    allServices: List<PortalService>,
     localPrefs: ServiceLocalPrefs,
     fullscreenMode: Boolean,
     landscapeLocked: Boolean,
@@ -157,7 +158,7 @@ fun ServiceWebViewScreen(
     onCloseSessionFromSwitcher: (String) -> Unit,
     onCloseAllSessions: () -> Unit,
     onSwitchToSession: (String) -> Unit,
-    onOpenPinnedService: (PortalService) -> Unit,
+    onOpenService: (PortalService) -> Unit,
     onUpdateLocalPrefs: (String, (ServiceLocalPrefs) -> ServiceLocalPrefs) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -596,6 +597,8 @@ fun ServiceWebViewScreen(
             ) {
                 val containerWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val containerHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+                val maxListCeiling = 540.dp.coerceAtMost((maxHeight - 88.dp).coerceAtLeast(160.dp))
+                val switcherListMaxHeight = (maxHeight * 0.68f).coerceIn(160.dp, maxListCeiling)
 
                 PersistentWebViewHost(
                     webViewPool = webViewPool,
@@ -603,7 +606,7 @@ fun ServiceWebViewScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // Animated Quick-Switcher dropdown overlay (Running + Pinned services)
+                // Animated Quick-Switcher dropdown overlay (all home services, running prioritized)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = quickSwitcherExpanded,
                     enter = fadeIn(tween(160)),
@@ -633,16 +636,17 @@ fun ServiceWebViewScreen(
                     QuickSwitcherDropdown(
                         activeServiceId = activeSession?.serviceId,
                         sessions = allSessions,
-                        pinnedServices = pinnedServices,
+                        allServices = allServices,
+                        listMaxHeight = switcherListMaxHeight,
                         fullscreenMode = fullscreenMode,
                         landscapeLocked = landscapeLocked,
                         onSelectSession = { serviceId ->
                             quickSwitcherExpanded = false
                             onSwitchToSession(serviceId)
                         },
-                        onSelectPinned = { service ->
+                        onSelectService = { service ->
                             quickSwitcherExpanded = false
-                            onOpenPinnedService(service)
+                            onOpenService(service)
                         },
                         onCloseSession = { serviceId ->
                             onCloseSessionFromSwitcher(serviceId)
@@ -780,11 +784,12 @@ private fun PersistentWebViewHost(
 private fun QuickSwitcherDropdown(
     activeServiceId: String?,
     sessions: List<WebViewSessionInfo>,
-    pinnedServices: List<PortalService>,
+    allServices: List<PortalService>,
+    listMaxHeight: Dp,
     fullscreenMode: Boolean,
     landscapeLocked: Boolean,
     onSelectSession: (String) -> Unit,
-    onSelectPinned: (PortalService) -> Unit,
+    onSelectService: (PortalService) -> Unit,
     onCloseSession: (String) -> Unit,
     onCloseAll: () -> Unit,
     onBackHome: () -> Unit,
@@ -795,9 +800,14 @@ private fun QuickSwitcherDropdown(
     val strings = LocalPortalStrings.current
     val colors = PortalTheme.colors
     val sessionsById = remember(sessions) { sessions.associateBy { it.serviceId } }
+    val pinnedServices = remember(allServices) { allServices.filter { it.pinned } }
     val pinnedIds = remember(pinnedServices) { pinnedServices.map { it.id }.toSet() }
+    val runningIds = remember(sessions) { sessions.map { it.serviceId }.toSet() }
     val nonPinnedRunningSessions = remember(sessions, pinnedIds) {
         sessions.filterNot { it.serviceId in pinnedIds }
+    }
+    val otherStoppedServices = remember(allServices, pinnedIds, runningIds) {
+        allServices.filter { it.id !in pinnedIds && it.id !in runningIds }
     }
 
     Surface(
@@ -810,7 +820,7 @@ private fun QuickSwitcherDropdown(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 340.dp)
+                    .heightIn(max = listMaxHeight)
                     .verticalScroll(rememberScrollState()),
             ) {
                 if (sessions.isNotEmpty()) {
@@ -846,7 +856,7 @@ private fun QuickSwitcherDropdown(
                     }
                 }
 
-                // Non-pinned running sessions (disappear smoothly when swiped closed)
+                // Block 1: Non-pinned running sessions (swipe-left closes smoothly; returns to Block 3 if configured)
                 nonPinnedRunningSessions.forEachIndexed { idx, session ->
                     key("run_${session.serviceId}") {
                         val isCurrent = session.serviceId == activeServiceId
@@ -877,7 +887,7 @@ private fun QuickSwitcherDropdown(
                     }
                 }
 
-                // Pinned services (stay listed in stable order; running ones snap cleanly back to stopped when swiped)
+                // Block 2: Pinned services (stay listed in stable order; live ones snap cleanly back to stopped)
                 if (pinnedServices.isNotEmpty()) {
                     if (nonPinnedRunningSessions.isNotEmpty()) {
                         HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
@@ -904,16 +914,57 @@ private fun QuickSwitcherDropdown(
                                     subtitle = liveSession?.pageTitle?.takeIf {
                                         it.isNotBlank() && !it.equals(service.name, ignoreCase = true)
                                     },
+                                    portOrLinkTag = if (!isRunning) {
+                                        if (service.isCustomUrl) strings.badgeExternalLink else ":${service.port}"
+                                    } else {
+                                        null
+                                    },
+                                    portTagMonospace = !service.isCustomUrl,
                                     isCurrent = isCurrent,
                                     isRunning = isRunning,
                                     isOnline = service.status.online,
                                     onClick = {
                                         if (isRunning) onSelectSession(service.id)
-                                        else onSelectPinned(service)
+                                        else onSelectService(service)
                                     },
                                 )
                             }
                             if (idx < pinnedServices.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 58.dp),
+                                    thickness = 0.5.dp,
+                                    color = colors.divider,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Block 3: All remaining non-pinned, stopped home services in exact home-screen order
+                if (otherStoppedServices.isNotEmpty()) {
+                    if (nonPinnedRunningSessions.isNotEmpty() || pinnedServices.isNotEmpty()) {
+                        HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                    }
+                    Text(
+                        text = strings.webQuickSwitcherOther,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                    otherStoppedServices.forEachIndexed { idx, service ->
+                        key("other_${service.id}") {
+                            QuickSwitcherItemContent(
+                                iconId = service.icon,
+                                name = service.name,
+                                subtitle = null,
+                                portOrLinkTag = if (service.isCustomUrl) strings.badgeExternalLink else ":${service.port}",
+                                portTagMonospace = !service.isCustomUrl,
+                                isCurrent = false,
+                                isRunning = false,
+                                isOnline = service.status.online,
+                                onClick = { onSelectService(service) },
+                            )
+                            if (idx < otherStoppedServices.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 58.dp),
                                     thickness = 0.5.dp,
@@ -1111,6 +1162,8 @@ private fun QuickSwitcherItemContent(
     isRunning: Boolean,
     isOnline: Boolean,
     onClick: () -> Unit,
+    portOrLinkTag: String? = null,
+    portTagMonospace: Boolean = true,
 ) {
     val strings = LocalPortalStrings.current
     val colors = PortalTheme.colors
@@ -1161,7 +1214,20 @@ private fun QuickSwitcherItemContent(
                 )
             }
             else -> {
-                StatusDot(online = isOnline, size = 6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!portOrLinkTag.isNullOrBlank()) {
+                        PillTag(
+                            text = portOrLinkTag,
+                            containerColor = colors.pillBg,
+                            contentColor = colors.textSecondary,
+                            monospace = portTagMonospace,
+                        )
+                    }
+                    StatusDot(online = isOnline, size = 6.dp)
+                }
             }
         }
     }

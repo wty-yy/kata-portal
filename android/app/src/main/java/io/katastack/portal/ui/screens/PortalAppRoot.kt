@@ -239,9 +239,7 @@ fun PortalAppRoot(
                     }
 
                     // Top layer: Persistent ServiceWebViewScreen (never destroys FrameLayout!)
-                    val pinnedServices = remember(uiState.bootstrap) {
-                        uiState.bootstrap?.services?.filter { it.pinned }.orEmpty()
-                    }
+                    val allServices = uiState.bootstrap?.services.orEmpty()
                     val activePrefs = uiState.activeSession?.serviceId?.let {
                         uiState.servicePrefsMap[it]
                     } ?: ServiceLocalPrefs()
@@ -252,7 +250,7 @@ fun PortalAppRoot(
                         activeSession = uiState.activeSession,
                         activeRoute = uiState.activeRoute,
                         allSessions = uiState.sessions,
-                        pinnedServices = pinnedServices,
+                        allServices = allServices,
                         localPrefs = activePrefs,
                         fullscreenMode = uiState.fullscreenMode,
                         landscapeLocked = uiState.landscapeLocked,
@@ -272,7 +270,7 @@ fun PortalAppRoot(
                         },
                         onCloseAllSessions = viewModel::closeAllSessions,
                         onSwitchToSession = viewModel::resumeSession,
-                        onOpenPinnedService = viewModel::openService,
+                        onOpenService = viewModel::openService,
                         onUpdateLocalPrefs = viewModel::updateServiceLocalPrefs,
                         modifier = Modifier
                             .fillMaxSize()
