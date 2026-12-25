@@ -53,6 +53,8 @@ data class PortalStrings(
     val sheetPrefOpenExternal: String,
     val sheetPrefFullscreen: String,
     val sheetPrefLandscape: String,
+    val sheetPrefKeepActive: String,
+    val sheetPrefKeepActiveDesc: String,
     val sheetLocalPrefsHeader: String,
 
     // Swipe & session close actions
@@ -109,6 +111,10 @@ data class PortalStrings(
     val meAutoReloadRouteDesc: String,
     val meForegroundNotif: String,
     val meForegroundNotifDesc: String,
+    val meBatterySettings: String,
+    val meBatterySettingsDesc: String,
+    val webAlertsChannelName: String,
+    val webAlertsChannelDesc: String,
     val meTrustedCerts: String,
     val meTrustedCertsEmpty: String,
     val meClearCache: String,
@@ -300,6 +306,13 @@ data class PortalStrings(
         else -> "$count live sessions"
     }
 
+    fun runningWithNotifySummary(totalCount: Int, notifyCount: Int): String = when {
+        notifyCount <= 0 -> runningSummary(totalCount)
+        isChinese -> "正为 $notifyCount 个服务保持后台通知活跃"
+        notifyCount == 1 -> "Keeping 1 session active for notifications"
+        else -> "Keeping $notifyCount sessions active for notifications"
+    }
+
     fun menuCloseAllRunning(count: Int): String =
         if (isChinese) "关闭全部运行中 ($count)" else "Close All Running ($count)"
 
@@ -384,6 +397,8 @@ val EnglishStrings = PortalStrings(
     sheetPrefOpenExternal = "Always open in external browser",
     sheetPrefFullscreen = "Start in fullscreen immersive mode",
     sheetPrefLandscape = "Lock landscape orientation",
+    sheetPrefKeepActive = "Keep active in background (notifications)",
+    sheetPrefKeepActiveDesc = "Exempt from auto-pause so web alerts push while hidden",
     sheetLocalPrefsHeader = "Device Preferences",
 
     runningCloseAll = "Close All",
@@ -437,6 +452,10 @@ val EnglishStrings = PortalStrings(
     meAutoReloadRouteDesc = "Automatically reload open host services when network route changes",
     meForegroundNotif = "Keep-Alive Notification",
     meForegroundNotifDesc = "Show a low-priority notification while sessions are active to prevent OS kill",
+    meBatterySettings = "Battery & Background Settings",
+    meBatterySettingsDesc = "Set battery saver to Unrestricted for reliable background alerts",
+    webAlertsChannelName = "Service Alerts",
+    webAlertsChannelDesc = "Real-time alerts from web services such as Agent Monitor and Training Pulse",
     meTrustedCerts = "Trusted Self-Signed Certs",
     meTrustedCertsEmpty = "None",
     meClearCache = "Clear WebView Cache & Cookies",
@@ -634,6 +653,8 @@ val ChineseStrings = PortalStrings(
     sheetPrefOpenExternal = "默认在外部浏览器打开",
     sheetPrefFullscreen = "默认全屏沉浸模式打开",
     sheetPrefLandscape = "默认锁定横屏",
+    sheetPrefKeepActive = "后台保持活跃（接收通知）",
+    sheetPrefKeepActiveDesc = "豁免后台自动暂停，切离或锁屏时仍可接收网页提醒通知",
     sheetLocalPrefsHeader = "本机打开偏好",
 
     runningCloseAll = "全部关闭",
@@ -687,6 +708,10 @@ val ChineseStrings = PortalStrings(
     meAutoReloadRouteDesc = "网络线路变化时自动重载已打开的本机端口服务",
     meForegroundNotif = "后台保活通知",
     meForegroundNotifDesc = "存在运行中会话时显示低优先级通知，降低系统后台查杀概率",
+    meBatterySettings = "系统后台省电设置",
+    meBatterySettingsDesc = "将电池策略设为「无限制」以保障后台与锁屏通知稳定推送",
+    webAlertsChannelName = "服务提醒通知",
+    webAlertsChannelDesc = "来自 Agent Monitor、Training Pulse 等网页服务的实时提醒通知",
     meTrustedCerts = "已信任的自签名证书",
     meTrustedCertsEmpty = "暂无",
     meClearCache = "清除 WebView 缓存与 Cookie",

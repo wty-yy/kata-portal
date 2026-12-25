@@ -1,8 +1,10 @@
 package io.katastack.portal
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +29,7 @@ import io.katastack.portal.ui.i18n.LocalPortalStrings
 import io.katastack.portal.ui.i18n.resolvePortalStrings
 import io.katastack.portal.ui.screens.PortalAppRoot
 import io.katastack.portal.ui.theme.KataPortalTheme
+import io.katastack.portal.webview.WebNotificationHelper
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: PortalViewModel by viewModels()
 
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingWebNotifRequestId: String? = null
     private var customFullscreenView: View? = null
     private var customFullscreenCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -48,13 +52,24 @@ class MainActivity : ComponentActivity() {
         callback.onReceiveValue(uris)
     }
 
+    private val webNotifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val requestId = pendingWebNotifRequestId
+        pendingWebNotifRequestId = null
+        if (requestId != null) {
+            viewModel.resolveWebNotificationPermission(requestId, granted)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         wireWebViewBridges()
         observeExternalUrls()
-        handleIntentDeepLink(intent)
+        observeWebNotificationPermissions()
+        handleIncomingIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,7 +110,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIntentDeepLink(intent)
+        handleIncomingIntent(intent)
     }
 
     override fun onTrimMemory(level: Int) {
@@ -179,8 +194,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleIntentDeepLink(intent: Intent?) {
-        val data = intent?.data ?: return
+    private fun observeWebNotificationPermissions() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.pendingWebNotifPermissionRequest.collect { request ->
+                    if (request == null) return@collect
+                    if (WebNotificationHelper.hasNotificationPermission(this@MainActivity)) {
+                        viewModel.resolveWebNotificationPermission(request.requestId, true)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (pendingWebNotifRequestId != request.requestId) {
+                            pendingWebNotifRequestId = request.requestId
+                            webNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    } else {
+                        viewModel.resolveWebNotificationPermission(request.requestId, false)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action == WebNotificationHelper.ACTION_OPEN_WEB_NOTIFICATION) {
+            val serviceId = intent.getStringExtra(WebNotificationHelper.EXTRA_SERVICE_ID)
+            val notifId = intent.getStringExtra(WebNotificationHelper.EXTRA_NOTIFICATION_ID).orEmpty()
+            if (!serviceId.isNullOrBlank()) {
+                viewModel.handleWebNotificationTap(serviceId, notifId)
+            }
+            return
+        }
+        val data = intent.data ?: return
         if (data.scheme.equals("kataportal", ignoreCase = true) &&
             data.host.equals("pair", ignoreCase = true)
         ) {

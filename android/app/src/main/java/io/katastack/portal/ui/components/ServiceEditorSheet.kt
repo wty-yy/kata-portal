@@ -1,5 +1,10 @@
 package io.katastack.portal.ui.components
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,8 +50,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import io.katastack.portal.model.DiscoveredPort
 import io.katastack.portal.model.PORTAL_VALID_GROUPS
 import io.katastack.portal.model.PortalService
@@ -74,7 +81,11 @@ fun ServiceEditorSheet(
 ) {
     val strings = LocalPortalStrings.current
     val colors = PortalTheme.colors
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { }
 
     var name by remember(editingService, prefillDiscovered) {
         mutableStateOf(
@@ -119,6 +130,7 @@ fun ServiceEditorSheet(
     var openExternal by remember(initialLocalPrefs) { mutableStateOf(initialLocalPrefs.openExternal) }
     var preferFullscreen by remember(initialLocalPrefs) { mutableStateOf(initialLocalPrefs.preferFullscreen) }
     var preferLandscape by remember(initialLocalPrefs) { mutableStateOf(initialLocalPrefs.preferLandscape) }
+    var keepActiveInBackground by remember(initialLocalPrefs) { mutableStateOf(initialLocalPrefs.keepActiveInBackground) }
 
     var isSubmitting by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
@@ -331,6 +343,24 @@ fun ServiceEditorSheet(
                         .background(colors.bg.copy(alpha = 0.55f)),
                 ) {
                     WeChatSwitchRow(
+                        title = strings.sheetPrefKeepActive,
+                        subtitle = strings.sheetPrefKeepActiveDesc,
+                        checked = keepActiveInBackground,
+                        onCheckedChange = { checked ->
+                            keepActiveInBackground = checked
+                            if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (!granted) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                        },
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                    WeChatSwitchRow(
                         title = strings.sheetPrefOpenExternal,
                         checked = openExternal,
                         onCheckedChange = { openExternal = it },
@@ -452,6 +482,7 @@ fun ServiceEditorSheet(
                                 openExternal = openExternal,
                                 preferFullscreen = preferFullscreen,
                                 preferLandscape = preferLandscape,
+                                keepActiveInBackground = keepActiveInBackground,
                             )
                             isSubmitting = true
                             formError = null

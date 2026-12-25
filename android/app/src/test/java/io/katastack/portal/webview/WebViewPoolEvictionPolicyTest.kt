@@ -12,6 +12,7 @@ class WebViewPoolEvictionPolicyTest {
         id: String,
         lastUsedAt: Long,
         pinned: Boolean = false,
+        keepActiveInBackground: Boolean = false,
     ): WebViewSessionInfo = WebViewSessionInfo(
         serviceId = id,
         serviceName = id,
@@ -19,6 +20,7 @@ class WebViewPoolEvictionPolicyTest {
         currentUrl = "http://10.11.11.1:3789/",
         lastUsedAt = lastUsedAt,
         isPinned = pinned,
+        keepActiveInBackground = keepActiveInBackground,
     )
 
     @Test
@@ -156,5 +158,63 @@ class WebViewPoolEvictionPolicyTest {
                 keepAliveNotificationEnabled = false,
             ),
         )
+    }
+
+    @Test
+    fun `WebViewLifecyclePolicy keeps keepActiveInBackground tabs alive while pausing others`() {
+        // Agent Monitor with keepActiveInBackground=true stays unpaused even when hidden & app backgrounded
+        assertFalse(
+            WebViewLifecyclePolicy.shouldPauseEntry(
+                isActive = false,
+                pauseBackgroundWebViews = true,
+                appInBackground = true,
+                keepActiveInBackground = true,
+            ),
+        )
+        // noVNC with keepActiveInBackground=false still auto-pauses when hidden
+        assertTrue(
+            WebViewLifecyclePolicy.shouldPauseEntry(
+                isActive = false,
+                pauseBackgroundWebViews = true,
+                appInBackground = false,
+                keepActiveInBackground = false,
+            ),
+        )
+        // Global timers stay running when ANY pooled session has keepActiveInBackground=true
+        assertFalse(
+            WebViewLifecyclePolicy.shouldPauseGlobalTimers(
+                pauseBackgroundWebViews = true,
+                appInBackground = true,
+                keepAliveNotificationEnabled = false,
+                hasAnyKeepActiveSession = true,
+            ),
+        )
+        // Once no session has keepActiveInBackground, global timers pause again in background
+        assertTrue(
+            WebViewLifecyclePolicy.shouldPauseGlobalTimers(
+                pauseBackgroundWebViews = true,
+                appInBackground = true,
+                keepAliveNotificationEnabled = false,
+                hasAnyKeepActiveSession = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `WebViewPoolEvictionPolicy protects keepActiveInBackground sessions ahead of normal and pinned-only tabs`() {
+        val sessions = listOf(
+            session("active", lastUsedAt = 1),
+            session("notify-only", lastUsedAt = 5, pinned = false, keepActiveInBackground = true),
+            session("pinned-only", lastUsedAt = 10, pinned = true, keepActiveInBackground = false),
+            session("normal-old", lastUsedAt = 20, pinned = false, keepActiveInBackground = false),
+            session("normal-new", lastUsedAt = 30, pinned = false, keepActiveInBackground = false),
+        )
+        // Evicting 3 of 5 should drop normal-old, normal-new, then pinned-only — keeping active & notify-only
+        val evicted = WebViewPoolEvictionPolicy.selectEvictionCandidates(
+            sessions = sessions,
+            activeServiceId = "active",
+            targetMaxSize = 2,
+        )
+        assertEquals(listOf("normal-old", "normal-new", "pinned-only"), evicted)
     }
 }

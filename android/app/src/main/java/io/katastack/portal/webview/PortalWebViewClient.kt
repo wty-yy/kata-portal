@@ -24,6 +24,7 @@ class PortalWebViewClient(
         canGoBack: Boolean,
         canGoForward: Boolean,
     ) -> Unit,
+    private val onPageStartedHook: ((WebView) -> Unit)? = null,
     private val onPageFinishedHook: ((WebView) -> Unit)? = null,
     private val externalIntentHandlerProvider: () -> ((Intent) -> Boolean)? = { null },
 ) : WebViewClient() {
@@ -82,6 +83,9 @@ class PortalWebViewClient(
 
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        if (view != null && url != "about:blank") {
+            onPageStartedHook?.invoke(view)
+        }
         onPageStateChanged(
             url ?: view?.url,
             view?.title,

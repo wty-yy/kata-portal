@@ -137,11 +137,12 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Networking, Serialization, Persistence, Coroutines
+    // Networking, Serialization, Persistence, Coroutines, AndroidX WebKit (zero GMS)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
+    implementation("androidx.webkit:webkit:1.12.1")
 
     // CameraX + ZXing QR scanning (strictly zero Google Play Services / ML Kit)
     val cameraXVersion = "1.4.2"

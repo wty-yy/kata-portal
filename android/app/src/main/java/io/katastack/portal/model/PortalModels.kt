@@ -239,6 +239,7 @@ data class ServiceLocalPrefs(
     val openExternal: Boolean = false,
     val preferFullscreen: Boolean = false,
     val preferLandscape: Boolean = false,
+    val keepActiveInBackground: Boolean = false,
 )
 
 @Serializable
@@ -292,6 +293,12 @@ data class WebViewSessionInfo(
     val isPinned: Boolean = false,
     val isCustomUrl: Boolean = false,
     val pageBackgroundColor: Int? = null,
+    val keepActiveInBackground: Boolean = false,
+)
+
+data class WebNotificationPermissionRequest(
+    val requestId: String,
+    val serviceId: String,
 )
 
 data class SslPromptRequest(

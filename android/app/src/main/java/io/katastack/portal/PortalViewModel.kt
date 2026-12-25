@@ -20,6 +20,7 @@ import io.katastack.portal.model.SslPromptRequest
 import io.katastack.portal.model.SslTrustDecision
 import io.katastack.portal.model.ThemeMode
 import io.katastack.portal.model.TrustedCertRecord
+import io.katastack.portal.model.WebNotificationPermissionRequest
 import io.katastack.portal.model.WebViewSessionInfo
 import io.katastack.portal.service.KeepAliveForegroundService
 import io.katastack.portal.ui.i18n.PortalStrings
@@ -29,6 +30,7 @@ import io.katastack.portal.update.ReleaseUpdateInfo
 import io.katastack.portal.update.UpdateCheckResult
 import io.katastack.portal.update.UpdateDownloadState
 import io.katastack.portal.webview.SslTrustStore
+import io.katastack.portal.webview.WebNotificationHelper
 import io.katastack.portal.webview.WebViewPoolManager
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -103,6 +105,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(PortalUiState())
     val uiState: StateFlow<PortalUiState> = _uiState.asStateFlow()
 
+    val pendingWebNotifPermissionRequest: StateFlow<WebNotificationPermissionRequest?> =
+        webViewPool.pendingNotificationPermissionRequest
+
     private val _externalUrlEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val externalUrlEvents: SharedFlow<String> = _externalUrlEvents.asSharedFlow()
 
@@ -110,8 +115,15 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     private var lastObservedRouteUrl: String? = null
     private var startupUpdateChecked: Boolean = false
     private var updateDownloadJob: Job? = null
+    private var pendingNotifTap: Pair<String, String>? = null
 
     init {
+        val initStrings = currentStrings()
+        WebNotificationHelper.ensureWebAlertsChannel(
+            context = application,
+            name = initStrings.webAlertsChannelName,
+            description = initStrings.webAlertsChannelDesc,
+        )
         sslTrustStore.startObserving(viewModelScope)
         observeRepositoryState()
         observeWebViewPoolState()
@@ -150,6 +162,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 webViewPool.updateMaxPoolSize(snap.settings.maxKeepAliveCount)
                 webViewPool.updatePauseBackgroundWebViews(snap.settings.pauseBackgroundWebViews)
                 webViewPool.updateKeepAliveNotificationEnabled(snap.settings.keepAliveNotificationEnabled)
+                webViewPool.syncServiceLocalPrefs(snap.prefsMap)
                 snap.cachedBootstrap?.services?.let { webViewPool.syncServiceMetadata(it) }
 
                 _uiState.update { current ->
@@ -164,10 +177,24 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
 
+                val localizedStrings = currentStrings()
+                WebNotificationHelper.ensureWebAlertsChannel(
+                    context = getApplication(),
+                    name = localizedStrings.webAlertsChannelName,
+                    description = localizedStrings.webAlertsChannelDesc,
+                )
+
                 syncKeepAliveService(
                     enabled = snap.settings.keepAliveNotificationEnabled,
-                    sessionCount = webViewPool.sessions.value.size,
+                    sessions = webViewPool.sessions.value,
                 )
+
+                // Complete any cold-start web notification tap once cached bootstrap & route are ready
+                val deferredTap = pendingNotifTap
+                if (deferredTap != null && resolvedRoute != null && snap.cachedBootstrap != null) {
+                    pendingNotifTap = null
+                    handleWebNotificationTap(deferredTap.first, deferredTap.second)
+                }
 
                 // Notify pooled WebViews when active Portal host changed
                 if (resolvedRoute != null && previousRouteUrl != null && previousRouteUrl != resolvedRoute.url) {
@@ -229,7 +256,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 syncKeepAliveService(
                     enabled = _uiState.value.appSettings.keepAliveNotificationEnabled,
-                    sessionCount = latestSessions.size,
+                    sessions = latestSessions,
                 )
             }
         }
@@ -263,17 +290,45 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun syncKeepAliveService(enabled: Boolean, sessionCount: Int) {
+    private fun syncKeepAliveService(enabled: Boolean, sessions: List<WebViewSessionInfo>) {
         val s = currentStrings()
-        val title = s.appTitle
-        val content = s.runningSummary(sessionCount)
+        val keepActiveCount = sessions.count { it.keepActiveInBackground }
+        val shouldRun = (enabled && sessions.isNotEmpty()) || keepActiveCount > 0
+        val content = s.runningWithNotifySummary(sessions.size, keepActiveCount)
         KeepAliveForegroundService.sync(
             context = getApplication(),
-            enabled = enabled,
-            activeSessionCount = sessionCount,
-            title = title,
+            enabled = shouldRun,
+            activeSessionCount = sessions.size,
+            title = s.appTitle,
             contentText = content,
         )
+    }
+
+    fun resolveWebNotificationPermission(requestId: String, granted: Boolean) {
+        webViewPool.resolveNotificationPermission(requestId, granted)
+    }
+
+    fun handleWebNotificationTap(serviceId: String, notifId: String) {
+        if (serviceId.isBlank()) return
+        if (webViewPool.hasSession(serviceId)) {
+            resumeSession(serviceId)
+            if (notifId.isNotBlank()) {
+                webViewPool.dispatchNotificationClick(serviceId, notifId)
+            }
+            return
+        }
+
+        val state = _uiState.value
+        val service = state.bootstrap?.services?.firstOrNull { it.id == serviceId }
+        if (service != null && state.activeRoute != null) {
+            openService(service)
+            if (notifId.isNotBlank()) {
+                webViewPool.dispatchNotificationClick(serviceId, notifId)
+            }
+        } else if (!state.isInitialized) {
+            // Defer until DataStore hydrates activeProfile + cachedBootstrap on cold start
+            pendingNotifTap = serviceId to notifId
+        }
     }
 
     fun selectTab(tab: HomeTab) {

@@ -13,10 +13,15 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import io.katastack.portal.data.PortalJson
 import io.katastack.portal.data.PortalUrlBuilder
 import io.katastack.portal.model.AppSettings
 import io.katastack.portal.model.DownloadEvent
 import io.katastack.portal.model.PortalService
+import io.katastack.portal.model.ServiceLocalPrefs
+import io.katastack.portal.model.WebNotificationPermissionRequest
 import io.katastack.portal.model.WebViewSessionInfo
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,13 +29,15 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.encodeToString
 
 /**
  * Pure LRU eviction policy for keep-alive WebView sessions (unit-testable without Android runtime).
  * Rules:
  * 1. Never evict [activeServiceId].
- * 2. Evict oldest non-pinned, non-active sessions first (ascending [WebViewSessionInfo.lastUsedAt]).
- * 3. If still above [targetMaxSize], evict oldest pinned, non-active sessions.
+ * 2. Evict sessions that are NEITHER pinned NOR `keepActiveInBackground` first (oldest `lastUsedAt`).
+ * 3. If still above [targetMaxSize], evict pinned-only sessions next, then `keepActiveInBackground`
+ *    sessions last (always oldest `lastUsedAt` within each tier).
  */
 object WebViewPoolEvictionPolicy {
     fun selectEvictionCandidates(
@@ -46,6 +53,8 @@ object WebViewPoolEvictionPolicy {
             .filter { it.serviceId != activeServiceId }
             .sortedWith(
                 compareBy<WebViewSessionInfo>(
+                    { it.isPinned || it.keepActiveInBackground },
+                    { it.keepActiveInBackground },
                     { it.isPinned },
                     { it.lastUsedAt },
                     { it.serviceId },
@@ -59,17 +68,19 @@ object WebViewPoolEvictionPolicy {
 /**
  * Pure lifecycle pause policy for pooled WebViews (unit-testable without Android runtime).
  * - Never pauses global WebView timers while the app is in foreground (switching tabs never freezes active tab).
- * - When [pauseBackgroundWebViews] is enabled, non-active tabs (and all tabs when the app moves to background)
- *   receive per-WebView `onPause()` to conserve battery & metered traffic while retaining DOM/scroll/cookies.
- * - Global `pauseTimers()` is only used when the entire app is backgrounded, [pauseBackgroundWebViews] is enabled,
- *   and [keepAliveNotificationEnabled] is false.
+ * - Per-service [keepActiveInBackground] exempts that WebView from auto-pause both when hidden and when the
+ *   app moves to background, and prevents global `pauseTimers()` from freezing its background alert listeners.
+ * - When [pauseBackgroundWebViews] is enabled, non-exempt hidden tabs (e.g. `noVNC`) receive per-WebView
+ *   `onPause()` to conserve battery & metered traffic while retaining DOM/scroll/cookies.
  */
 object WebViewLifecyclePolicy {
     fun shouldPauseEntry(
         isActive: Boolean,
         pauseBackgroundWebViews: Boolean,
         appInBackground: Boolean,
+        keepActiveInBackground: Boolean = false,
     ): Boolean {
+        if (keepActiveInBackground) return false
         if (!pauseBackgroundWebViews) return false
         return appInBackground || !isActive
     }
@@ -78,7 +89,12 @@ object WebViewLifecyclePolicy {
         pauseBackgroundWebViews: Boolean,
         appInBackground: Boolean,
         keepAliveNotificationEnabled: Boolean,
-    ): Boolean = pauseBackgroundWebViews && appInBackground && !keepAliveNotificationEnabled
+        hasAnyKeepActiveSession: Boolean = false,
+    ): Boolean =
+        pauseBackgroundWebViews &&
+            appInBackground &&
+            !keepAliveNotificationEnabled &&
+            !hasAnyKeepActiveSession
 }
 
 /**
@@ -120,6 +136,12 @@ class WebViewPoolManager(
     private var keepAliveNotificationEnabled: Boolean = initialKeepAliveNotificationEnabled
     private var appInBackground: Boolean = false
     private var timersPaused: Boolean = false
+    private var latestServicePrefs: Map<String, ServiceLocalPrefs> = emptyMap()
+
+    @Volatile
+    private var notificationPermissionDenied: Boolean = false
+    private val pendingPermRequests = ArrayDeque<WebNotificationPermissionRequest>()
+    private val pendingNotificationClicks = HashMap<String, String>()
 
     private var hostContainer: FrameLayout? = null
     private var fileChooserHandler: FileChooserHandler? = null
@@ -138,6 +160,11 @@ class WebViewPoolManager(
 
     private val _downloadEvents = MutableSharedFlow<DownloadEvent>(extraBufferCapacity = 8)
     val downloadEvents: SharedFlow<DownloadEvent> = _downloadEvents.asSharedFlow()
+
+    private val _pendingNotificationPermissionRequest =
+        MutableStateFlow<WebNotificationPermissionRequest?>(null)
+    val pendingNotificationPermissionRequest: StateFlow<WebNotificationPermissionRequest?> =
+        _pendingNotificationPermissionRequest.asStateFlow()
 
     fun setFileChooserHandler(handler: FileChooserHandler?) {
         fileChooserHandler = handler
@@ -194,6 +221,7 @@ class WebViewPoolManager(
                 icon = service.icon,
                 isPinned = service.pinned,
                 isCustomUrl = service.isCustomUrl,
+                keepActiveInBackground = latestServicePrefs[service.id]?.keepActiveInBackground == true,
                 lastUsedAt = now,
                 needsRouteReload = if (routeMismatch) true else existing.info.needsRouteReload,
             )
@@ -228,6 +256,7 @@ class WebViewPoolManager(
             lastUsedAt = now,
             isPinned = service.pinned,
             isCustomUrl = service.isCustomUrl,
+            keepActiveInBackground = latestServicePrefs[service.id]?.keepActiveInBackground == true,
         )
 
         val webView = createConfiguredWebView(contextWrapper, service.id)
@@ -274,6 +303,55 @@ class WebViewPoolManager(
         if (appInBackground == nextBackground) return
         appInBackground = nextBackground
         syncLifecycleState()
+    }
+
+    fun syncServiceLocalPrefs(prefsMap: Map<String, ServiceLocalPrefs>) {
+        latestServicePrefs = prefsMap
+        if (pool.isEmpty()) return
+        var changed = false
+        pool.values.forEach { entry ->
+            val keepActive = prefsMap[entry.serviceId]?.keepActiveInBackground == true
+            if (entry.info.keepActiveInBackground != keepActive) {
+                entry.info = entry.info.copy(keepActiveInBackground = keepActive)
+                changed = true
+            }
+        }
+        if (changed) {
+            syncLifecycleState()
+            publishState()
+        }
+    }
+
+    fun resolveNotificationPermission(requestId: String, granted: Boolean) {
+        notificationPermissionDenied = !granted
+        val perm = if (granted) "granted" else "denied"
+        val resolvedRequests = mutableListOf<WebNotificationPermissionRequest>()
+
+        val idx = pendingPermRequests.indexOfFirst { it.requestId == requestId }
+        if (idx >= 0) {
+            resolvedRequests.add(pendingPermRequests.removeAt(idx))
+        }
+        // Resolve any additional queued requests with the same freshly confirmed permission result
+        while (pendingPermRequests.isNotEmpty()) {
+            resolvedRequests.add(pendingPermRequests.removeFirst())
+        }
+        _pendingNotificationPermissionRequest.value = pendingPermRequests.firstOrNull()
+
+        resolvedRequests.forEach { req ->
+            resolveJsNotificationPermission(req.serviceId, req.requestId, perm)
+        }
+    }
+
+    fun dispatchNotificationClick(serviceId: String, notifId: String) {
+        val cleanId = notifId.trim()
+        if (cleanId.isEmpty()) return
+        val entry = pool[serviceId]
+        if (entry == null || entry.info.isLoading) {
+            pendingNotificationClicks[serviceId] = cleanId
+            return
+        }
+        pendingNotificationClicks.remove(serviceId)
+        evaluateNotificationClick(entry.webView, cleanId)
     }
 
     fun reloadSession(
@@ -335,6 +413,9 @@ class WebViewPoolManager(
 
     fun closeSession(serviceId: String) {
         val entry = pool.remove(serviceId) ?: return
+        pendingNotificationClicks.remove(serviceId)
+        pendingPermRequests.removeAll { it.serviceId == serviceId }
+        _pendingNotificationPermissionRequest.value = pendingPermRequests.firstOrNull()
         if (_activeServiceId.value == serviceId) {
             _activeServiceId.value = null
         }
@@ -347,6 +428,9 @@ class WebViewPoolManager(
     fun closeAllSessions() {
         val entries = pool.values.toList()
         pool.clear()
+        pendingNotificationClicks.clear()
+        pendingPermRequests.clear()
+        _pendingNotificationPermissionRequest.value = null
         _activeServiceId.value = null
         entries.forEach { destroyEntry(it) }
         runCatching { CookieManager.getInstance().flush() }
@@ -453,11 +537,14 @@ class WebViewPoolManager(
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
                 level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
-                // Under severe memory pressure, evict all background sessions keeping active intact
+                // Under severe memory pressure, evict background sessions except active and keepActiveInBackground
                 val activeId = _activeServiceId.value
-                val toEvict = pool.keys.filter { it != activeId }
+                val toEvict = pool.values
+                    .filter { it.serviceId != activeId && !it.info.keepActiveInBackground }
+                    .map { it.serviceId }
                 toEvict.forEach { id -> pool.remove(id)?.let(::destroyEntry) }
                 if (toEvict.isNotEmpty()) {
+                    syncLifecycleState()
                     publishState()
                 }
             }
@@ -546,6 +633,29 @@ class WebViewPoolManager(
                 KataPortalChromeBridge.JS_INTERFACE_NAME,
             )
 
+            addJavascriptInterface(
+                KataPortalNotifyBridge(
+                    context = appContext,
+                    serviceId = serviceId,
+                    serviceNameProvider = { pool[serviceId]?.info?.serviceName ?: serviceId },
+                    isExplicitlyDeniedProvider = { notificationPermissionDenied },
+                    onPermissionRequested = { requestId ->
+                        handleWebNotificationPermissionRequest(serviceId, requestId)
+                    },
+                ),
+                KataPortalNotifyBridge.JS_INTERFACE_NAME,
+            )
+
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                runCatching {
+                    WebViewCompat.addDocumentStartJavaScript(
+                        this,
+                        WebNotificationPolyfillJs.SCRIPT,
+                        setOf("*"),
+                    )
+                }
+            }
+
             webViewClient = PortalWebViewClient(
                 serviceId = serviceId,
                 context = appContext,
@@ -563,8 +673,15 @@ class WebViewPoolManager(
                         )
                     }
                 },
+                onPageStartedHook = { startedView ->
+                    // Idempotent fallback when DOCUMENT_START_SCRIPT is unavailable on older WebView builds
+                    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                        runCatching { startedView.evaluateJavascript(WebNotificationPolyfillJs.SCRIPT, null) }
+                    }
+                },
                 onPageFinishedHook = { finishedView ->
                     injectEdgeColorSampler(serviceId, finishedView)
+                    flushPendingNotificationClick(serviceId, finishedView)
                 },
                 externalIntentHandlerProvider = { externalIntentHandler },
             )
@@ -644,10 +761,12 @@ class WebViewPoolManager(
 
     private fun syncLifecycleState() {
         val activeId = _activeServiceId.value
+        val hasAnyKeepActive = pool.values.any { it.info.keepActiveInBackground }
         val shouldPauseTimers = WebViewLifecyclePolicy.shouldPauseGlobalTimers(
             pauseBackgroundWebViews = pauseBackgroundWebViews,
             appInBackground = appInBackground,
             keepAliveNotificationEnabled = keepAliveNotificationEnabled,
+            hasAnyKeepActiveSession = hasAnyKeepActive,
         )
 
         // Always resume process-global timers BEFORE resuming individual WebViews
@@ -662,6 +781,7 @@ class WebViewPoolManager(
                 isActive = isActive,
                 pauseBackgroundWebViews = pauseBackgroundWebViews,
                 appInBackground = appInBackground,
+                keepActiveInBackground = entry.info.keepActiveInBackground,
             )
             if (shouldPause && !entry.isPaused) {
                 runCatching { entry.webView.onPause() }
@@ -672,10 +792,51 @@ class WebViewPoolManager(
             }
         }
 
-        // Only pause process-global timers when the ENTIRE app is backgrounded and not keeping alive
+        // Only pause process-global timers when the ENTIRE app is backgrounded, not keeping alive,
+        // and no pooled service has keepActiveInBackground enabled
         if (shouldPauseTimers && !timersPaused && pool.isNotEmpty()) {
             runCatching { pool.values.first().webView.pauseTimers() }
             timersPaused = true
+        }
+    }
+
+    private fun handleWebNotificationPermissionRequest(serviceId: String, requestId: String) {
+        if (WebNotificationHelper.hasNotificationPermission(appContext)) {
+            notificationPermissionDenied = false
+            resolveJsNotificationPermission(serviceId, requestId, "granted")
+            return
+        }
+        val req = WebNotificationPermissionRequest(requestId = requestId, serviceId = serviceId)
+        pendingPermRequests.addLast(req)
+        if (_pendingNotificationPermissionRequest.value == null) {
+            _pendingNotificationPermissionRequest.value = pendingPermRequests.firstOrNull()
+        }
+    }
+
+    private fun resolveJsNotificationPermission(serviceId: String, requestId: String, perm: String) {
+        val webView = pool[serviceId]?.webView ?: return
+        val reqJson = PortalJson.encodeToString(requestId)
+        val permJson = PortalJson.encodeToString(perm)
+        runCatching {
+            webView.evaluateJavascript(
+                "window.__kataPortalNotifyResolvePerm && window.__kataPortalNotifyResolvePerm($reqJson, $permJson);",
+                null,
+            )
+        }
+    }
+
+    private fun flushPendingNotificationClick(serviceId: String, webView: WebView) {
+        val pendingId = pendingNotificationClicks.remove(serviceId) ?: return
+        evaluateNotificationClick(webView, pendingId)
+    }
+
+    private fun evaluateNotificationClick(webView: WebView, notifId: String) {
+        val idJson = PortalJson.encodeToString(notifId)
+        runCatching {
+            webView.evaluateJavascript(
+                "window.__kataPortalNotifyClick && window.__kataPortalNotifyClick($idJson);",
+                null,
+            )
         }
     }
 
@@ -714,6 +875,7 @@ class WebViewPoolManager(
         entry.contextWrapper.baseContext = appContext
         runCatching {
             webView.removeJavascriptInterface(KataPortalChromeBridge.JS_INTERFACE_NAME)
+            webView.removeJavascriptInterface(KataPortalNotifyBridge.JS_INTERFACE_NAME)
             webView.stopLoading()
             webView.webChromeClient = null
             webView.webViewClient = android.webkit.WebViewClient()

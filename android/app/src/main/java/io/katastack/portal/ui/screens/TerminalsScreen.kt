@@ -1,5 +1,10 @@
 package io.katastack.portal.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
@@ -34,6 +39,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Radar
@@ -67,11 +73,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import io.katastack.portal.data.PortalUrlBuilder
 import io.katastack.portal.model.PORTAL_VALID_GROUPS
 import io.katastack.portal.model.PortalBootstrapPayload
@@ -122,7 +130,8 @@ fun TerminalsScreen(
     var actionSheetService by remember { mutableStateOf<PortalService?>(null) }
 
     val allServices = bootstrap?.services.orEmpty()
-    val liveSessionIds = remember(sessions) { sessions.map { it.serviceId }.toSet() }
+    val liveSessionsById = remember(sessions) { sessions.associateBy { it.serviceId } }
+    val liveSessionIds = remember(liveSessionsById) { liveSessionsById.keys }
     val pinnedServices = remember(allServices) { allServices.filter { it.pinned } }
     val unpinnedByGroup = remember(allServices) {
         val unpinned = allServices.filterNot { it.pinned }
@@ -343,9 +352,11 @@ fun TerminalsScreen(
                             items = pinnedServices,
                             key = { _, svc -> "pin_${svc.id}" },
                         ) { index, service ->
+                            val liveSession = liveSessionsById[service.id]
                             SwipeableServiceListRow(
                                 service = service,
-                                isLive = service.id in liveSessionIds,
+                                isLive = liveSession != null,
+                                keepActiveInBackground = liveSession?.keepActiveInBackground == true,
                                 isPinnedSurface = true,
                                 onClick = { onOpenService(service) },
                                 onLongClick = { actionSheetService = service },
@@ -375,9 +386,11 @@ fun TerminalsScreen(
                             items = groupServices,
                             key = { _, svc -> "svc_${svc.id}" },
                         ) { index, service ->
+                            val liveSession = liveSessionsById[service.id]
                             SwipeableServiceListRow(
                                 service = service,
-                                isLive = service.id in liveSessionIds,
+                                isLive = liveSession != null,
+                                keepActiveInBackground = liveSession?.keepActiveInBackground == true,
                                 isPinnedSurface = false,
                                 onClick = { onOpenService(service) },
                                 onLongClick = { actionSheetService = service },
@@ -437,6 +450,9 @@ fun TerminalsScreen(
             onToggleLandscapePref = { checked ->
                 onUpdateLocalPrefs(freshService.id) { it.copy(preferLandscape = checked) }
             },
+            onToggleKeepActivePref = { checked ->
+                onUpdateLocalPrefs(freshService.id) { it.copy(keepActiveInBackground = checked) }
+            },
             onDismiss = { actionSheetService = null },
         )
     }
@@ -474,6 +490,7 @@ private fun WeChatPopoverItem(
 private fun SwipeableServiceListRow(
     service: PortalService,
     isLive: Boolean,
+    keepActiveInBackground: Boolean,
     isPinnedSurface: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -551,6 +568,7 @@ private fun SwipeableServiceListRow(
         ServiceListRow(
             service = service,
             isLive = isLive,
+            keepActiveInBackground = keepActiveInBackground,
             isPinnedSurface = isPinnedSurface,
             onClick = onClick,
             onLongClick = onLongClick,
@@ -563,6 +581,7 @@ private fun SwipeableServiceListRow(
 private fun ServiceListRow(
     service: PortalService,
     isLive: Boolean,
+    keepActiveInBackground: Boolean,
     isPinnedSurface: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -648,11 +667,24 @@ private fun ServiceListRow(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (isLive) {
-                PillTag(
-                    text = strings.badgeLive,
-                    containerColor = colors.onlineGreenSoft,
-                    contentColor = colors.onlineGreen,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (keepActiveInBackground) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = colors.onlineGreen,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                    PillTag(
+                        text = strings.badgeLive,
+                        containerColor = colors.onlineGreenSoft,
+                        contentColor = colors.onlineGreen,
+                    )
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -691,11 +723,16 @@ private fun ServiceActionBottomSheet(
     onToggleOpenExternalPref: (Boolean) -> Unit,
     onToggleFullscreenPref: (Boolean) -> Unit,
     onToggleLandscapePref: (Boolean) -> Unit,
+    onToggleKeepActivePref: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalPortalStrings.current
     val colors = PortalTheme.colors
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { /* User decision reflected automatically by system notification permission state */ }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -786,6 +823,24 @@ private fun ServiceActionBottomSheet(
                 modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
             )
 
+            WeChatSwitchRow(
+                title = strings.sheetPrefKeepActive,
+                subtitle = strings.sheetPrefKeepActiveDesc,
+                checked = localPrefs.keepActiveInBackground,
+                onCheckedChange = { checked ->
+                    onToggleKeepActivePref(checked)
+                    if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                },
+            )
+            HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = colors.divider)
             WeChatSwitchRow(
                 title = strings.sheetPrefFullscreen,
                 checked = localPrefs.preferFullscreen,

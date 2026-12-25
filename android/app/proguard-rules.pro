@@ -30,8 +30,11 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 
-# WebView JavascriptInterface bridge
+# WebView JavascriptInterface bridges
 -keepclassmembers class io.katastack.portal.webview.KataPortalChromeBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class io.katastack.portal.webview.KataPortalNotifyBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
 

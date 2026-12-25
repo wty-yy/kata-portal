@@ -1,8 +1,11 @@
 package io.katastack.portal.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -25,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -433,6 +437,23 @@ fun MeScreen(
                                 }
                             } else {
                                 onSetForegroundNotif(true)
+                            }
+                        },
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(start = 48.dp), thickness = 0.5.dp, color = colors.divider)
+                    WeChatSettingsRow(
+                        title = strings.meBatterySettings,
+                        subtitle = strings.meBatterySettingsDesc,
+                        leadingIcon = Icons.Rounded.BatteryStd,
+                        leadingTint = colors.textSecondary,
+                        onClick = {
+                            runCatching {
+                                val intent = Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null),
+                                )
+                                context.startActivity(intent)
                             }
                         },
                     )

@@ -1,11 +1,16 @@
 package io.katastack.portal.ui.screens
 
+import android.Manifest
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -64,6 +69,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Tune
@@ -106,6 +112,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -116,6 +123,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -692,7 +700,11 @@ fun ServiceWebViewScreen(
     // Per-service preferences bottom sheet
     val currentServiceId = activeSession?.serviceId
     if (showPrefsSheet && currentServiceId != null) {
+        val context = LocalContext.current
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val notifPermissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { }
         ModalBottomSheet(
             onDismissRequest = { showPrefsSheet = false },
             sheetState = sheetState,
@@ -712,6 +724,24 @@ fun ServiceWebViewScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = colors.divider)
+                WeChatSwitchRow(
+                    title = strings.sheetPrefKeepActive,
+                    subtitle = strings.sheetPrefKeepActiveDesc,
+                    checked = localPrefs.keepActiveInBackground,
+                    onCheckedChange = { checked ->
+                        onUpdateLocalPrefs(currentServiceId) { it.copy(keepActiveInBackground = checked) }
+                        if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(modifier = Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = colors.divider)
                 WeChatSwitchRow(
                     title = strings.sheetPrefFullscreen,
                     checked = localPrefs.preferFullscreen,
@@ -873,6 +903,7 @@ private fun QuickSwitcherDropdown(
                                 },
                                 isCurrent = isCurrent,
                                 isRunning = true,
+                                keepActiveInBackground = session.keepActiveInBackground,
                                 isOnline = true,
                                 onClick = { onSelectSession(session.serviceId) },
                             )
@@ -922,6 +953,7 @@ private fun QuickSwitcherDropdown(
                                     portTagMonospace = !service.isCustomUrl,
                                     isCurrent = isCurrent,
                                     isRunning = isRunning,
+                                    keepActiveInBackground = liveSession?.keepActiveInBackground == true,
                                     isOnline = service.status.online,
                                     onClick = {
                                         if (isRunning) onSelectSession(service.id)
@@ -1162,6 +1194,7 @@ private fun QuickSwitcherItemContent(
     isRunning: Boolean,
     isOnline: Boolean,
     onClick: () -> Unit,
+    keepActiveInBackground: Boolean = false,
     portOrLinkTag: String? = null,
     portTagMonospace: Boolean = true,
 ) {
@@ -1199,19 +1232,45 @@ private fun QuickSwitcherItemContent(
         Spacer(modifier = Modifier.width(8.dp))
         when {
             isCurrent -> {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(18.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (keepActiveInBackground) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = colors.onlineGreen,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             isRunning -> {
-                PillTag(
-                    text = strings.badgeLive,
-                    containerColor = colors.onlineGreenSoft,
-                    contentColor = colors.onlineGreen,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (keepActiveInBackground) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = colors.onlineGreen,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                    PillTag(
+                        text = strings.badgeLive,
+                        containerColor = colors.onlineGreenSoft,
+                        contentColor = colors.onlineGreen,
+                    )
+                }
             }
             else -> {
                 Row(
